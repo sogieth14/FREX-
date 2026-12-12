@@ -54,7 +54,12 @@ export function SosHelp({
         <h2 id="sm-map-h" className="sm-h2">Where help is</h2>
         {incident ? (
           <>
-            <LiveMap markers={markers} radiusM={incident.radiusM} center={incident} height={300} label="Map: you, and the FREX responders FREX contacted" />
+            {/* Once someone is coming, zoom to you and them instead of the whole search circle. */}
+            <LiveMap
+              markers={coming.length ? markers.filter((m) => m.kind === "incident" || m.kind === "accepted") : markers}
+              radiusM={coming.length ? undefined : incident.radiusM}
+              center={incident}
+              height={300} label="Map: you, and the FREX responders FREX contacted" />
             <ul className="sm-legend" aria-label="Map key">
               <li><i className="pin pin-incident" aria-hidden /> You</li>
               <li><i className="pin pin-accepted" aria-hidden /> Coming</li>

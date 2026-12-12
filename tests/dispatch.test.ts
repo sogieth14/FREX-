@@ -35,6 +35,23 @@ describe("dispatch (GoodSAM rules)", () => {
     expect(incident.radiusM).toBe(1000);
   });
 
+  it("skips demo responders when a real responder is on call nearby", async () => {
+    const store = new MemoryStore();
+    await store.saveResponder(realResponder("ada", 3_000, 45));
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: true }, T0);
+    expect(incident.simulate).toBe(false);
+    const alerts = await store.listAlerts(incident.id);
+    expect(alerts.map((a) => a.responderId)).toEqual(["ada"]);
+    expect((await store.listResponders()).some((r) => r.simulated)).toBe(false);
+  });
+
+  it("still adds demo responders when no one real is on call", async () => {
+    const store = new MemoryStore();
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: true }, T0);
+    expect(incident.simulate).toBe(true);
+    expect((await store.listAlerts(incident.id)).every((a) => a.simulated)).toBe(true);
+  });
+
   it("a decline sends the alert to the next nearest", async () => {
     const store = new MemoryStore();
     for (const [id, m] of [["a", 100], ["b", 200], ["c", 300], ["d", 400]] as const) {

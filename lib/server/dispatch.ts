@@ -87,6 +87,16 @@ export async function createIncident(store: Store, input: CreateIncidentInput, n
   };
   log(incident, "Emergency raised. Searching within 500 m.", now);
 
+  // Real responders come first: if anyone real is on call within 10 km, no
+  // pretend volunteers are added (they would answer first and stand them down).
+  if (incident.simulate) {
+    const real = await store.nearby(incident, RADIUS_LADDER_M[RADIUS_LADDER_M.length - 1], [], 1);
+    if (real.length) {
+      incident.simulate = false;
+      log(incident, "Real FREX responders are on call nearby, so no demo responders were added.", now);
+    }
+  }
+
   if (incident.simulate) {
     for (const profile of SIM_PROFILES) {
       const point = offsetPoint(incident, profile.distanceM, profile.bearing);
