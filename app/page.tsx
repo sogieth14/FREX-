@@ -17,9 +17,8 @@ export default function Home() {
     <Page>
       <section className="hero">
         <div className="hero-copy enter">
-          <span className="eyebrow">Lagos · voice-guided first aid</span>
           <h1 className="display">
-            Someone collapsed? <em>I&rsquo;ll talk you through it.</em>
+            Someone collapsed? I&rsquo;ll <em className="mark">talk you through</em> it.
           </h1>
           <p className="lead">No training needed. FREX speaks every step, gets 767 called and alerts trained volunteers nearby.</p>
         </div>
@@ -38,8 +37,8 @@ export default function Home() {
               router.push("/emergency");
             }}
           >
-            <span className="sos-pulse" aria-hidden />
-            <span className="sos-pulse two" aria-hidden />
+            
+            
             <FrexLogo size={250} color="#ffffff" className="sos-arc" />
             <span className="sos-label">
               <Siren aria-hidden strokeWidth={2} />
@@ -49,24 +48,12 @@ export default function Home() {
           </button>
         </div>
 
-        <div className="meta-row">
-          <span>
-            <Mic aria-hidden /> Answer by voice
-          </span>
-          <span>
-            <WifiOff aria-hidden /> Works with no API key
-          </span>
-          <span>
-            <PhoneCall aria-hidden /> 767 &amp; 112 built in
-          </span>
-        </div>
-
         <CallButtons />
       </section>
 
       <section className="rows" aria-label="More">
         <Link href="/other" className="row-link" onClick={() => unlockAudio()}>
-          <span className="row-num">01</span>
+          
           <span className="row-body">
             <strong>Other emergency</strong>
             <small>Bleeding, burn, choking, seizure. Describe it or add a photo.</small>
@@ -76,12 +63,12 @@ export default function Home() {
           </span>
         </Link>
         <Link href="/practice" className="row-link" onClick={() => unlockAudio()}>
-          <span className="row-num">02</span>
+          
           <span className="row-body">
             <strong>{ready && practised ? "Practise again" : "Practise before it happens"}</strong>
             <small>
               {ready && practised
-                ? `Last practice ${new Date(practised).toLocaleDateString()} · quiz ${prefs.practice.quizScore ?? 0}/5`
+                ? `Last practice ${new Date(practised).toLocaleDateString()}, quiz ${prefs.practice.quizScore ?? 0}/5`
                 : "The same collapse scenario in 3 minutes, with CPR rhythm feedback."}
             </small>
           </span>
@@ -90,7 +77,7 @@ export default function Home() {
           </span>
         </Link>
         <Link href="/responder" className="row-link">
-          <span className="row-num">03</span>
+          
           <span className="row-body">
             <strong>Be a responder</strong>
             <small>Trained? Go on call and get alerted when someone near you collapses.</small>
@@ -102,7 +89,7 @@ export default function Home() {
       </section>
 
       <section className="panel">
-        <span className="label">What happens when you tap</span>
+        <h2 className="section-title">What happens when you tap</h2>
         <div className="steps-strip">
           <div className="strip-item">
             <span className="badge-icon red">

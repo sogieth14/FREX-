@@ -7,3 +7,4 @@ next-env.d.ts
 # Local secrets written by `elevenlabs onboard`
 /.env
 /voice-samples
+/voice-clips

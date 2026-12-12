@@ -87,7 +87,7 @@ export function DispatchPanel({
       const alert = alerts.find((a) => a.responderId === r.id);
       const kind: MapMarker["kind"] =
         alert?.status === "accepted" ? "accepted" : alert?.status === "pending" ? "pending" : alert ? "declined" : "idle";
-      return { id: r.id, lat: r.lat, lng: r.lng, kind, label: `${r.name}${alert ? ` · ${STATUS_LABEL[alert.status]}` : ""}` };
+      return { id: r.id, lat: r.lat, lng: r.lng, kind, label: `${r.name}${alert ? `, ${STATUS_LABEL[alert.status]}` : ""}` };
     }),
   ];
 
@@ -108,9 +108,9 @@ export function DispatchPanel({
           <strong aria-live="polite">{headline}</strong>
           <small>
             {incident.status === "accepted" && remaining !== null
-              ? `${formatDistance(remaining)} away · about ${etaMinutes(remaining)} min`
-              : `Radius ${formatDistance(incident.radiusM)} · ${alerts.filter((a) => a.status === "pending").length} waiting`}
-            {incident.simulate ? " · demo responders" : ""}
+              ? `${formatDistance(remaining)} away, about ${etaMinutes(remaining)} min`
+              : `Radius ${formatDistance(incident.radiusM)}, ${alerts.filter((a) => a.status === "pending").length} waiting`}
+            {incident.simulate ? ", demo responders" : ""}
           </small>
         </span>
         <ChevronDown aria-hidden />

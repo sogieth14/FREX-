@@ -12,7 +12,6 @@ export default function PracticePage() {
   return (
     <Page title="Practise">
       <section className="stack enter">
-        <span className="eyebrow">Learn it before the day</span>
         <h1 className="display">Practise the collapse scenario.</h1>
         <p className="lead">
           The exact steps FREX speaks in a real emergency, so on the day it already feels familiar. About 3 minutes. Nothing is dialled and

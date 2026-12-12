@@ -29,7 +29,6 @@ export default function VoicePage() {
   return (
     <Page title="Voice">
       <section className="stack enter">
-        <span className="eyebrow">Human voice</span>
         <h1 className="display">Record FREX&rsquo;s lines.</h1>
         <p className="lead">
           Save each recording in <b>public/voice</b> with the file name shown, as .mp3 (or .m4a / .wav). FREX plays your recording

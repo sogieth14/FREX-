@@ -131,7 +131,7 @@ export default function OtherEmergency() {
         <section className="panel">
           <div className="step-card enter" key={index} aria-live="assertive">
             <span className="label">
-              Step {String(index + 1).padStart(2, "0")} / {String(result.instructions.length).padStart(2, "0")}
+              Step {index + 1} of {result.instructions.length}
             </span>
             <p className="step-big">{result.instructions[index]}</p>
           </div>
@@ -154,7 +154,6 @@ export default function OtherEmergency() {
           <p className="dim small center">Say &ldquo;next&rdquo;, &ldquo;back&rdquo; or &ldquo;repeat&rdquo;.</p>
           {result.warnings.length > 0 && (
             <>
-              <hr className="hairline" />
               <span className="label">Do not</span>
               <ul className="donts">
                 {result.warnings.map((w) => (
@@ -195,7 +194,6 @@ export default function OtherEmergency() {
   return (
     <Page title="Describe it">
       <section className="stack enter">
-        <span className="eyebrow">Tell FREX</span>
         <h1 className="display">What is happening?</h1>
         <p className="lead">Tap the mic and say it in your own words, or type. A photo helps but is optional.</p>
       </section>

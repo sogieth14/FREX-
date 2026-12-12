@@ -166,7 +166,6 @@ export default function ResponderPage() {
       {!onCall ? (
         <>
           <section className="stack enter">
-            <span className="eyebrow">For trained volunteers</span>
             <h1 className="display">Be a FREX responder</h1>
             <p className="lead">
               When someone collapses near you, FREX alerts the 3 nearest responders first, then widens the search from 500 m up to 10 km
@@ -219,9 +218,9 @@ export default function ResponderPage() {
               <div className="grow stack" style={{ gap: "0.1rem" }}>
                 <strong>On call as {name}</strong>
                 <small className="mute">
-                  {position ? (demoLocation ? "Demo location, Yaba" : `GPS ±${Math.round(position.accuracy ?? 0)} m`) : "Finding your location…"} ·{" "}
+                  {position ? (demoLocation ? "Demo location, Yaba" : `GPS ±${Math.round(position.accuracy ?? 0)} m`) : "Finding your location…"},{" "}
                   {live === "live" ? "live" : "reconnecting"}
-                  {config?.store === "supabase" ? " · Supabase" : ""}
+                  {config?.store === "supabase" ? ", Supabase" : ""}
                 </small>
               </div>
               <button className="btn btn-ghost btn-sm" onClick={goOffCall}>
@@ -238,11 +237,11 @@ export default function ResponderPage() {
 
           {shown && scene ? (
             <section className={`panel ${active ? "incoming-active" : "incoming-ring"}`} aria-live="assertive">
-              <span className="eyebrow">{active ? "You accepted" : "Emergency nearby"}</span>
+              <p className="label">{active ? "You accepted" : "Emergency nearby"}</p>
               <h1 className="step-title">{scene.condition}</h1>
               <p className="big-num">
                 {formatDistance(position ? distanceMeters(position, scene) : shown.alert.distanceM)}
-                <span className="mute small"> · about {etaMinutes(position ? distanceMeters(position, scene) : shown.alert.distanceM)} min</span>
+                <span className="mute small">, about {etaMinutes(position ? distanceMeters(position, scene) : shown.alert.distanceM)} min</span>
               </p>
               <LiveMap
                 center={scene}

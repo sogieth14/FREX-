@@ -331,7 +331,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
 
       {practice && (
         <p className="practice-banner">
-          <FlaskConical aria-hidden /> Practice · nothing is dialled or sent
+          <FlaskConical aria-hidden /> Practice: nothing is dialled or sent
         </p>
       )}
 
@@ -342,7 +342,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
               <StepIconC strokeWidth={1.9} />
             </span>
             <div className="step-meta">
-              <span className="label">{stepNumber ? `Step ${String(stepNumber).padStart(2, "0")} / ${String(MAIN_PATH.length).padStart(2, "0")}` : "Side step"}</span>
+              <span className="label">{stepNumber ? `Step ${stepNumber} of ${MAIN_PATH.length}` : "Side step"}</span>
               <span className="mute small">{practice ? "Practice run" : "Stay with them. FREX is with you."}</span>
             </div>
           </div>
@@ -411,7 +411,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
                 <>
                   <dt>CPR</dt>
                   <dd className="num">
-                    started {elapsed(cprStart)} after collapse · {Math.floor(cprSeconds / 60)} min {cprSeconds % 60} s
+                    started {elapsed(cprStart)} after collapse, {Math.floor(cprSeconds / 60)} min {cprSeconds % 60} s
                   </dd>
                 </>
               )}
@@ -419,12 +419,11 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
                 <>
                   <dt>Rhythm</dt>
                   <dd className="num">
-                    {rhythm.avgRate}/min average · {rhythm.inTargetPct}% in the 100 to 120 zone ({rhythm.taps} pushes)
+                    {rhythm.avgRate}/min average, {rhythm.inTargetPct}% in the 100 to 120 zone ({rhythm.taps} pushes)
                   </dd>
                 </>
               )}
             </dl>
-            <hr className="hairline" />
             <ol className="timeline">
               {timeline.map((t, i) => (
                 <li key={i}>

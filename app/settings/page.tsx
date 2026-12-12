@@ -92,7 +92,7 @@ export default function SettingsPage() {
             {prefs.contacts.map((c, i) => (
               <li key={`${c.phone}-${i}`}>
                 <span>
-                  {c.name} <span className="mute num">· {c.phone}</span>
+                  {c.name} <span className="mute num">{c.phone}</span>
                 </span>
                 <button
                   className="icon-btn"

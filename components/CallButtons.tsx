@@ -27,7 +27,7 @@ export function CallButtons({
   };
   return (
     <div className={compact ? "callbar callbar-compact" : "callbar"}>
-      <a className="btn btn-red" href="tel:767" onClick={click("767")} aria-label="Call 767, Lagos ambulance">
+      <a className="btn btn-light" href="tel:767" onClick={click("767")} aria-label="Call 767, Lagos ambulance">
         <span className="btn-text">
           Call 767
           {!compact && <small>Lagos ambulance</small>}
