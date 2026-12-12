@@ -27,7 +27,7 @@ export interface Prefs {
   /** The number SOS calls. */
   emergencyNumber: "112" | "767";
   practice: { completedAt?: number; bestRhythm?: number; quizScore?: number; runs: number };
-  responder: { id?: string; token?: string; name?: string; role?: string; phone?: string; sharePhone?: boolean };
+  responder: { id?: string; token?: string; name?: string; role?: string; phone?: string; sharePhone?: boolean; onCall?: boolean };
 }
 
 export const DEFAULT_PREFS: Prefs = {

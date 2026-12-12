@@ -33,6 +33,19 @@ export interface Responder {
   phone?: string;
   /** sha256 of the responder's device token. Never sent to clients. */
   tokenHash?: string;
+  /**
+   * Lock-screen alerts (web push) are on for this phone. Such a responder
+   * stays on call while the screen is off, at their last known location.
+   */
+  push?: boolean;
+  /** When this responder last asked for a test alert. */
+  pushTestAt?: number;
+}
+
+/** A browser push subscription (PushSubscription.toJSON()). */
+export interface PushSub {
+  endpoint: string;
+  keys?: { p256dh?: string; auth?: string };
 }
 
 export type IncidentStatus = "searching" | "accepted" | "resolved" | "cancelled" | "exhausted";
@@ -73,6 +86,10 @@ export interface Alert {
   simulated?: boolean;
   simDecision?: "accept" | "decline" | "ignore";
   simDecideAt?: number;
+  /** Lock-screen alerts sent for this alert: when the last went, how many, and what happened. */
+  lastPushAt?: number;
+  pushes?: number;
+  pushResult?: string;
 }
 
 export interface IncidentView {
@@ -88,7 +105,7 @@ export interface PublicConfig {
   store: "memory" | "supabase";
   supabaseUrl?: string;
   supabaseAnonKey?: string;
-  integrations: { ai: boolean; transcription: boolean; sms: boolean; supabase: boolean; maps: boolean };
+  integrations: { ai: boolean; transcription: boolean; sms: boolean; supabase: boolean; maps: boolean; push: boolean };
   model: string;
   alertTimeoutMs: number;
   hostedWithoutDatabase: boolean;

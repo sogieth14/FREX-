@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { Alert, Incident, Responder } from "@/lib/types";
-import type { NearbyHit, Store } from "./store";
+import type { Alert, Incident, PushSub, Responder } from "@/lib/types";
+import { PUSH_STALE_MS, onCallNow, type NearbyHit, type Store } from "./store";
 
 /**
  * Postgres + PostGIS store. Writes use the service-role key (server only);
@@ -97,19 +97,44 @@ export class SupabaseStore implements Store {
     this.check(await this.db.from("frex_responders").delete().eq("id", id));
   }
   async nearby(point: { lat: number; lng: number }, radiusM: number, excludeIds: string[], limit: number, simIncidentId?: string) {
+    // The database allows the longer lock-screen window; who is really on call is decided here.
     const rows = this.check(
       await this.db.rpc("frex_nearby_responders", {
         p_lat: point.lat,
         p_lng: point.lng,
         p_radius_m: radiusM,
         p_exclude: excludeIds,
-        p_limit: limit,
+        p_limit: limit + 25,
         p_sim_incident: simIncidentId ?? null,
+        p_stale_seconds: Math.round(PUSH_STALE_MS / 1000),
       }),
     ) as { id: string; distance_m: number; data: Responder; lat: number; lng: number }[] | null;
-    return (rows ?? []).map<NearbyHit>((row) => ({
-      responder: { ...row.data, lat: row.lat, lng: row.lng },
-      distanceM: row.distance_m,
-    }));
+    const now = Date.now();
+    return (rows ?? [])
+      .map<NearbyHit>((row) => ({ responder: { ...row.data, lat: row.lat, lng: row.lng }, distanceM: row.distance_m }))
+      .filter((hit) => onCallNow(hit.responder, now))
+      .slice(0, limit);
+  }
+
+  // Lock-screen alert subscriptions live in frex_push, which browsers cannot read.
+  async savePush(responderId: string, sub: PushSub) {
+    this.check(
+      await this.db.from("frex_push").upsert({ endpoint: sub.endpoint, responder_id: responderId, subscription: sub, updated_at: new Date().toISOString() }),
+    );
+  }
+  async listPush(responderId: string) {
+    const result = await this.db.from("frex_push").select("subscription").eq("responder_id", responderId).limit(5);
+    if (result.error) {
+      console.error("[frex push]", result.error.message);
+      return [];
+    }
+    return (result.data ?? []).map((row) => row.subscription as PushSub);
+  }
+  async removePush(endpoint: string) {
+    await this.db.from("frex_push").delete().eq("endpoint", endpoint);
+  }
+  async responderForPush(endpoint: string) {
+    const result = await this.db.from("frex_push").select("responder_id").eq("endpoint", endpoint).limit(1);
+    return (result.data?.[0]?.responder_id as string | undefined) ?? null;
   }
 }

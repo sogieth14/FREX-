@@ -11,6 +11,8 @@
  * - Map tiles: saved as you look at them, so places you have seen still show.
  * - Live services (AI, responder alerts, nearby search) are never cached.
  */
+import { PUSH_WORKER } from "@/lib/push-worker";
+
 export const dynamic = "force-static";
 
 const VERSION = `frex-${process.env.VERCEL_DEPLOYMENT_ID ?? ""}${Date.now().toString(36)}`;
@@ -163,7 +165,7 @@ self.addEventListener("fetch", (event) => {
     }
   })());
 });
-`;
+` + PUSH_WORKER;
 
 export function GET() {
   return new Response(source, {

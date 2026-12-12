@@ -1,4 +1,4 @@
-import type { Alert, Incident, Responder } from "@/lib/types";
+import type { Alert, Incident, PushSub, Responder } from "@/lib/types";
 
 export interface NearbyHit {
   responder: Responder;
@@ -30,4 +30,20 @@ export interface Store {
     limit: number,
     simIncidentId?: string,
   ): Promise<NearbyHit[]>;
+  /** Lock-screen alert subscriptions (never readable by browsers). */
+  savePush(responderId: string, sub: PushSub): Promise<void>;
+  listPush(responderId: string): Promise<PushSub[]>;
+  removePush(endpoint: string): Promise<void>;
+  responderForPush(endpoint: string): Promise<string | null>;
+}
+
+/** On-screen responders count as on call for 2 minutes after their last check-in. */
+export const RESPONDER_STALE_MS = 2 * 60_000;
+/** With lock-screen alerts on, a responder stays on call this long without opening FREX. */
+export const PUSH_STALE_MS = 12 * 60 * 60_000;
+
+export function onCallNow(responder: Responder, now = Date.now()) {
+  if (!responder.available) return false;
+  if (responder.simulated) return true;
+  return now - responder.lastSeen <= (responder.push ? PUSH_STALE_MS : RESPONDER_STALE_MS);
 }

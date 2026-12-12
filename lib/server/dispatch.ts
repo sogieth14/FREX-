@@ -1,6 +1,7 @@
 import { RADIUS_LADDER_M, WAVE_SIZE, distanceMeters, formatDistance, moveToward, offsetPoint } from "@/lib/geo";
 import type { Alert, Incident, IncidentView, PublicResponder, Responder, Severity } from "@/lib/types";
 import type { Store } from "./store";
+import { PUSH_REPEAT_MS, PUSH_WINDOW_MS, alertOpen } from "@/lib/alerts";
 
 /**
  * FREX dispatch, following GoodSAM:
@@ -17,6 +18,31 @@ import type { Store } from "./store";
  */
 
 export const ALERT_TIMEOUT_MS = 30_000;
+export { PUSH_REPEAT_MS, PUSH_WINDOW_MS, alertOpen };
+
+/** Sends one lock-screen alert to a responder's phones; returns a short result. Set by the server runtime. */
+export type PushSender = (store: Store, responderId: string) => Promise<string>;
+let pushSender: PushSender | null = null;
+export function setPushSender(sender: PushSender | null) {
+  pushSender = sender;
+}
+
+/** Repeats lock-screen alerts to every responder who can still answer. */
+async function notifyResponders(store: Store, incident: Incident, now: number) {
+  if (!pushSender) return;
+  if (incident.status !== "searching" && incident.status !== "exhausted") return;
+  // Fresh read: never write an older copy over an answer that just arrived.
+  const due = (await store.listAlerts(incident.id)).filter(
+    (a) => !a.simulated && alertOpen(a, incident, now) && now - (a.lastPushAt ?? 0) >= PUSH_REPEAT_MS,
+  );
+  await Promise.all(
+    due.map(async (alert) => {
+      const result = await pushSender!(store, alert.responderId).catch((e: Error) => `error: ${e.message}`);
+      const latest = (await store.listAlerts(incident.id)).find((a) => a.id === alert.id) ?? alert;
+      await store.saveAlert({ ...latest, lastPushAt: now, pushes: (latest.pushes ?? 0) + 1, pushResult: result });
+    }),
+  );
+}
 /** How fast a simulated responder travels to the scene (m/s). */
 const SIM_SPEED_MS = 9;
 const EXHAUSTED_RETRY_MS = 10_000;
@@ -120,6 +146,7 @@ export async function createIncident(store: Store, input: CreateIncidentInput, n
   await fill(store, incident, [], now);
   incident.updatedAt = now;
   await store.saveIncident(incident);
+  await notifyResponders(store, incident, now);
   return incident;
 }
 
@@ -230,6 +257,7 @@ export async function advance(store: Store, incidentId: string, now = Date.now()
     incident.updatedAt = now;
     await store.saveIncident(incident);
   }
+  await notifyResponders(store, incident, now);
   return incident;
 }
 
@@ -260,7 +288,7 @@ async function applyResponse(
   if (!incident.acceptedBy.includes(alert.responderId)) incident.acceptedBy.push(alert.responderId);
   log(incident, `${alert.responderName} accepted and is on the way (${formatDistance(alert.distanceM)}).`, now);
   for (const other of alerts) {
-    if (other.status === "pending" && other.id !== alert.id) {
+    if ((other.status === "pending" || other.status === "expired") && other.id !== alert.id) {
       other.status = "stood_down";
       other.respondedAt = now;
       await store.saveAlert(other);
@@ -287,7 +315,11 @@ export async function respond(
   if (!alert) return "You were not alerted for this incident.";
 
   if (action === "accept" || action === "decline") {
-    if (alert.status !== "pending") return `This alert is already ${alert.status.replace("_", " ")}.`;
+    // A timed-out alert can still be answered while nobody is coming.
+    if (!alertOpen(alert, incident, now)) {
+      if (alert.status === "pending" || alert.status === "expired") return "Someone else is already on the way, or this emergency has ended. Thank you.";
+      return `This alert is already ${alert.status.replace("_", " ")}.`;
+    }
     await applyResponse(store, incident, alerts, alert, action, now);
     await fill(store, incident, alerts, now);
   } else if (action === "cancel") {
@@ -306,6 +338,7 @@ export async function respond(
   }
   incident.updatedAt = now;
   await store.saveIncident(incident);
+  await notifyResponders(store, incident, now);
   return null;
 }
 

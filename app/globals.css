@@ -1293,3 +1293,9 @@ button.sm-line, a.sm-line { cursor: pointer; }
 @keyframes incoming-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 2.5rem transparent; } }
 @keyframes incoming-flash { 0%, 100% { box-shadow: inset 0 0 0 4px var(--accent); } 50% { box-shadow: inset 0 0 0 10px var(--accent); } }
 @media (prefers-reduced-motion: reduce) { .incoming-full, .incoming-pulse { animation: none; } }
+
+/* Lock-screen alerts panel (responder) */
+.push-panel { gap: 0.75rem; }
+.push-panel .push-ico { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--mute, #9aa0a6); flex: none; }
+.push-panel.push-on { border-color: rgba(52, 199, 89, 0.45); }
+.push-panel.push-on .push-ico { background: rgba(52, 199, 89, 0.15); color: #34c759; }

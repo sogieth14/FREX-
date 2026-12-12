@@ -41,8 +41,9 @@ export async function POST(request: Request) {
 
   let id = input.id;
   let token = input.token;
+  let existing: Responder | null = null;
   if (id) {
-    const existing = await s.getResponder(id);
+    existing = await s.getResponder(id);
     if (existing && (!token || existing.tokenHash !== hashToken(token))) {
       return json({ error: "This device is not signed in as that responder." }, 403);
     }
@@ -63,6 +64,9 @@ export async function POST(request: Request) {
     lastSeen: Date.now(),
     ...(phone ? { phone } : {}),
     tokenHash: hashToken(token),
+    // Lock-screen alerts stay on across check-ins.
+    ...(existing?.id === id && existing.push ? { push: true } : {}),
+    ...(existing?.id === id && existing.pushTestAt ? { pushTestAt: existing.pushTestAt } : {}),
   };
   await s.saveResponder(responder);
   return json({ id, token, responder: toPublic(responder) });

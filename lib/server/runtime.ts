@@ -1,4 +1,5 @@
-import { advance } from "./dispatch";
+import { advance, setPushSender } from "./dispatch";
+import { pushResponder, vapid } from "./push";
 import { env, integrations } from "./env";
 import type { Store } from "./store";
 import { MemoryStore } from "./store-memory";
@@ -41,6 +42,7 @@ export function runtime(): Runtime {
     ? new SupabaseStore(env.supabaseUrl(), env.supabaseServiceKey())
     : new MemoryStore(emit);
   const rt: Runtime = { store, listeners };
+  if (vapid()) setPushSender(pushResponder);
 
   if (store.kind === "memory") {
     rt.ticker = setInterval(async () => {

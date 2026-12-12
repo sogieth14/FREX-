@@ -87,3 +87,14 @@ begin
   begin alter publication supabase_realtime add table public.frex_incidents; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.frex_alerts; exception when duplicate_object then null; end;
 end $$;
+
+-- Lock-screen alerts (web push). One row per phone. No read policy: only the
+-- server (service-role key) can see these.
+create table if not exists public.frex_push (
+  endpoint text primary key,
+  responder_id text not null,
+  subscription jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists frex_push_responder_idx on public.frex_push (responder_id);
+alter table public.frex_push enable row level security;

@@ -38,6 +38,8 @@ export const env = {
   supabaseServiceKey: () => first("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY"),
   // Geoapify: map tiles and nearby places. Server-side only (tiles are proxied).
   geoapifyKey: () => read("GEOAPIFY_API_KEY"),
+  /** Optional: signing key for lock-screen alerts. Without it one is derived from the Supabase service key. */
+  vapidPrivateKey: () => read("VAPID_PRIVATE_KEY"),
 };
 
 export function integrations() {
@@ -47,6 +49,7 @@ export function integrations() {
     sms: Boolean(env.twilioSid() && env.twilioToken() && env.twilioFrom()),
     supabase: Boolean(env.supabaseUrl() && env.supabaseAnonKey() && env.supabaseServiceKey()),
     maps: Boolean(env.geoapifyKey()),
+    push: Boolean(env.vapidPrivateKey() || env.supabaseServiceKey()),
   };
 }
 

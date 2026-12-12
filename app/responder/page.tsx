@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, MapPinCheck, Navigation, Radio, TriangleAlert, X } from "lucide-react";
+import { BellOff, BellRing, Check, MapPinCheck, Navigation, Radio, TriangleAlert, X } from "lucide-react";
 import { LiveMap } from "@/components/LiveMap";
 import { Page } from "@/components/Nav";
 import { LAGOS_DEFAULT, distanceMeters, etaMinutes, formatDistance, offsetPoint } from "@/lib/geo";
@@ -9,6 +9,8 @@ import { postJson, useConfig, useLive } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { speak, unlockAudio, useListener } from "@/lib/client/voice";
 import { haptic, vibratePattern } from "@/lib/client/haptics";
+import { clearAlertNotifications, enablePush, pushSupport, sendTestPush, type PushState } from "@/lib/client/push";
+import { alertOpen } from "@/lib/alerts";
 import type { Alert, Incident } from "@/lib/types";
 import { LINES } from "@/lib/voice-lines";
 
@@ -83,6 +85,8 @@ export default function ResponderPage() {
       setRole(me.role ?? "First-aid trained");
       setPhone(me.phone ?? "");
       setSharePhone(Boolean(me.sharePhone));
+      // Still on call after the app was closed: on call stays on until they go off call.
+      if (me.onCall && (me.name ?? prefs.name)) setOnCall(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
@@ -135,7 +139,7 @@ export default function ResponderPage() {
         if (!id) joining.current = request;
         const res = await request;
         idRef.current = { id: res.id, token: res.token };
-        if (res.id !== me.id || res.token !== me.token) update({ responder: { id: res.id, token: res.token, name, role, phone, sharePhone } });
+        if (res.id !== me.id || res.token !== me.token) update({ responder: { id: res.id, token: res.token, name, role, phone, sharePhone, onCall: available } });
         setError("");
       } catch (e) {
         if ((e as { status?: number }).status === 403) {
@@ -172,15 +176,58 @@ export default function ResponderPage() {
     const onVis = () => {
       if (document.visibilityState === "hidden") setWasAway(true);
       else {
+        void clearAlertNotifications();
         void heartbeat(true);
         void refresh();
       }
     };
+    void clearAlertNotifications();
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [onCall, heartbeat, refresh]);
 
-  const pending = rows.find((r) => r.alert.status === "pending" && r.incident && r.incident.status !== "resolved");
+  // Lock-screen alerts: on once the responder has an id and allowed notifications.
+  const [pushState, setPushState] = useState<PushState>("checking");
+  const [pushNote, setPushNote] = useState("");
+  useEffect(() => {
+    if (!onCall) return;
+    const support = pushSupport();
+    if (support !== "ok") return setPushState(support);
+    if (!me.id || !me.token) return;
+    if (Notification.permission !== "granted") return setPushState(Notification.permission === "denied" ? "denied" : "off");
+    enablePush(me.id, me.token, false)
+      .then(setPushState)
+      .catch((e: Error) => {
+        setPushState("error");
+        setPushNote(e.message);
+      });
+  }, [onCall, me.id, me.token]);
+  const turnOnPush = async () => {
+    setPushNote("");
+    if (!me.id || !me.token) {
+      setPushNote("Wait a moment until FREX has your location, then try again.");
+      return;
+    }
+    try {
+      setPushState(await enablePush(me.id, me.token, true));
+    } catch (e) {
+      setPushState("error");
+      setPushNote((e as Error).message);
+    }
+  };
+  const testPush = async () => {
+    if (!me.id || !me.token) return;
+    setPushNote("Test alert coming in 5 seconds. Lock your phone now.");
+    try {
+      const r = await sendTestPush(me.id, me.token);
+      setPushNote(r.result === "sent" ? "Test alert sent. It should be on your lock screen." : `The test alert was not delivered (${r.result}).`);
+    } catch (e) {
+      setPushNote((e as Error).message);
+    }
+  };
+  const pushOn = pushState === "on";
+
+  const pending = rows.find((r) => alertOpen(r.alert, r.incident));
   const active = rows.find((r) => r.alert.status === "accepted" && r.incident && ["accepted", "searching"].includes(r.incident.status));
 
   // Keep the screen awake while on call: a phone that sleeps stops getting alerts.
@@ -266,12 +313,16 @@ export default function ResponderPage() {
       setError("Add your phone number, or turn off sharing it.");
       return;
     }
-    update({ responder: { ...me, name: name.trim(), role, phone: phone.trim(), sharePhone } });
-    if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission();
+    update({ responder: { ...me, name: name.trim(), role, phone: phone.trim(), sharePhone, onCall: true } });
+    // Asked straight from the tap (iPhone requires it). Lock-screen alerts switch on once FREX has your location.
+    if (pushSupport() === "ok" && Notification.permission === "default") {
+      void Notification.requestPermission().then((p) => setPushState(p === "granted" ? "checking" : p === "denied" ? "denied" : "off"));
+    }
     setOnCall(true);
   };
   const goOffCall = async () => {
     await heartbeat(false);
+    update({ responder: { ...me, onCall: false } });
     setOnCall(false);
   };
 
@@ -373,6 +424,45 @@ export default function ResponderPage() {
             )}
           </section>
 
+          {!shown && (
+            <section className={`panel push-panel ${pushOn ? "push-on" : ""}`}>
+              <div className="row">
+                <span className="push-ico" aria-hidden>
+                  {pushOn ? <BellRing /> : <BellOff />}
+                </span>
+                <div className="grow stack" style={{ gap: "0.15rem" }}>
+                  <strong>{pushOn ? "Lock-screen alerts are on" : "Lock-screen alerts are off"}</strong>
+                  <small className="mute">
+                    {pushOn
+                      ? "Use your phone normally or lock it. If someone nearby needs help, FREX alerts you every 25 seconds until you answer."
+                      : pushState === "needs-install"
+                        ? "On iPhone, add FREX to your Home Screen first: tap Share, then Add to Home Screen, then open FREX from the new icon and go on call."
+                        : pushState === "denied"
+                          ? "Notifications are blocked for FREX. Allow them in your phone's Settings, under Notifications, then come back."
+                          : pushState === "unsupported"
+                            ? "This browser can't alert you while FREX is closed. Keep FREX open on screen, or use Chrome on Android or FREX from an iPhone Home Screen."
+                            : pushState === "checking"
+                              ? "Setting up…"
+                              : "Turn them on so FREX can reach you when your phone is locked or you're in another app."}
+                  </small>
+                </div>
+              </div>
+              {pushOn ? (
+                <button className="btn btn-ghost btn-sm" onClick={testPush}>
+                  <span className="btn-text">Send me a test alert</span>
+                </button>
+              ) : ["off", "error", "not-ready"].includes(pushState) ? (
+                <button className="btn btn-red" onClick={turnOnPush}>
+                  <span className="btn-text">Turn on lock-screen alerts</span>
+                  <span className="btn-ico" aria-hidden>
+                    <BellRing />
+                  </span>
+                </button>
+              ) : null}
+              {pushNote && <p className="dim small">{pushNote}</p>}
+            </section>
+          )}
+
           {shown && scene ? (
             <section className={`panel ${active ? "incoming-active" : "incoming-ring incoming-full"}`} aria-live="assertive">
               {!active && <span className="incoming-pulse" aria-hidden />}
@@ -429,7 +519,10 @@ export default function ResponderPage() {
                 </div>
               )}
               {!active && (
-                <p className="dim small">Say &ldquo;accept&rdquo; or &ldquo;decline&rdquo;. If you don&rsquo;t answer in 30 s, the next nearest is alerted.</p>
+                <p className="dim small">
+                  Say &ldquo;accept&rdquo; or &ldquo;decline&rdquo;. After 30 s the next nearest is alerted too, but you can still accept until
+                  someone is on the way.
+                </p>
               )}
             </section>
           ) : (
@@ -438,11 +531,15 @@ export default function ResponderPage() {
                 <Radio />
               </span>
               <h2>Waiting for alerts</h2>
-              <p className="mute">
-                Keep FREX open <strong>on screen</strong>, with the screen on. If you switch apps or lock the phone, alerts stop until you
-                come back.
-              </p>
-              {wasAway && (
+              {pushOn ? (
+                <p className="mute">You can close FREX. You stay on call until you tap Go off call.</p>
+              ) : (
+                <p className="mute">
+                  Keep FREX open <strong>on screen</strong>, with the screen on. If you switch apps or lock the phone, alerts stop until you
+                  come back.
+                </p>
+              )}
+              {wasAway && !pushOn && (
                 <p className="note">
                   <TriangleAlert aria-hidden />
                   You left FREX, so alerts were paused. You&rsquo;re back on call now.

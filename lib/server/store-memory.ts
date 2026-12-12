@@ -1,9 +1,8 @@
 ﻿import { cellKey, cellsAround, distanceMeters } from "@/lib/geo";
-import type { Alert, Incident, Responder } from "@/lib/types";
-import type { NearbyHit, Store } from "./store";
+import type { Alert, Incident, PushSub, Responder } from "@/lib/types";
+import { onCallNow, type NearbyHit, type Store } from "./store";
 
-/** Responders seen in the last 2 minutes count as on call. */
-export const RESPONDER_STALE_MS = 2 * 60_000;
+export { RESPONDER_STALE_MS } from "./store";
 
 /**
  * Single-process store with a grid-cell index, like ride-hailing apps use:
@@ -75,13 +74,26 @@ export class MemoryStore implements Store {
       for (const id of this.cells.get(key) ?? []) {
         if (exclude.has(id)) continue;
         const responder = this.responders.get(id);
-        if (!responder || !responder.available) continue;
+        if (!responder || !onCallNow(responder, now)) continue;
         if (responder.simulated && responder.simIncidentId !== simIncidentId) continue;
-        if (!responder.simulated && now - responder.lastSeen > RESPONDER_STALE_MS) continue;
         const distanceM = distanceMeters(point, responder);
         if (distanceM <= radiusM) hits.push({ responder: structuredClone(responder), distanceM });
       }
     }
     return hits.sort((a, b) => a.distanceM - b.distanceM).slice(0, limit);
+  }
+
+  pushes = new Map<string, { responderId: string; sub: PushSub }>();
+  async savePush(responderId: string, sub: PushSub) {
+    this.pushes.set(sub.endpoint, { responderId, sub: structuredClone(sub) });
+  }
+  async listPush(responderId: string) {
+    return [...this.pushes.values()].filter((p) => p.responderId === responderId).map((p) => structuredClone(p.sub));
+  }
+  async removePush(endpoint: string) {
+    this.pushes.delete(endpoint);
+  }
+  async responderForPush(endpoint: string) {
+    return this.pushes.get(endpoint)?.responderId ?? null;
   }
 }
