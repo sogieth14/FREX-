@@ -6,15 +6,16 @@
    report and in docs/UNVIBE.md's audit; all text pairs pass WCAG 2.2 AA. */
 :root {
   /* Colour, named by job */
-  --bg: #0b1117;
-  --surface: #121a22;
-  --surface-2: #18232d;
-  --surface-3: #223040;
-  --line: #2b3a49;          /* quiet separators only */
-  --line-ui: #6b7f93;       /* field and control edges, 3:1+ on every surface */
-  --text: #edf2f6;
-  --text-muted: #a6b4c1;
-  --text-dim: #8796a5;
+  /* Ground matched to the launch film: near-black ink #0D1012, warm-neutral surfaces. */
+  --bg: #0d1012;
+  --surface: #14181b;
+  --surface-2: #1a2024;
+  --surface-3: #242c31;
+  --line: #2b3439;          /* quiet separators only */
+  --line-ui: #6f7c85;       /* field and control edges, 3:1+ on every surface */
+  --text: #f1f3f4;
+  --text-muted: #adb6bc;
+  --text-dim: #8c979e;
   --accent: #d92d3a;        /* the logo red: one main action per screen */
   --accent-press: #b8222e;
   --accent-text: #ff7a84;   /* red used as text on dark */
@@ -27,7 +28,7 @@
   --info-soft: #132433;
   --on-info: #06131c;
   --focus: #8ccbf0;
-  --map: #121a22;
+  --map: #14181b;
 
   /* Shape: three radii plus pill */
   --r-1: 8px;
@@ -195,7 +196,7 @@ button { font: inherit; color: inherit; }
 .btn-light:hover { background: #ffffff; }
 .btn-light > .btn-ico { background: var(--bg); color: var(--text); }
 .btn-dark { background: var(--surface-3); color: var(--text); }
-.btn-dark:hover { background: #2a3a4c; }
+.btn-dark:hover { background: #2e383e; }
 .btn-dark > .btn-ico { background: var(--surface-2); color: var(--text); }
 .btn-green { background: var(--ok); color: var(--on-ok); }
 .btn-green > .btn-ico { background: var(--on-ok); color: var(--ok); }
@@ -216,7 +217,7 @@ button { font: inherit; color: inherit; }
   background: var(--surface-3); color: var(--text);
   transition: background var(--fast) var(--ease);
 }
-.icon-btn:hover { background: #2a3a4c; }
+.icon-btn:hover { background: #2e383e; }
 .icon-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 50%; }
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn.on { background: var(--text); color: var(--bg); }
@@ -271,7 +272,10 @@ button { font: inherit; color: inherit; }
 .ecg .ecg-base { stroke: var(--line); stroke-width: 1; animation: none; stroke-dasharray: none; stroke-dashoffset: 0; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
-.sos-wrap { display: grid; place-items: center; padding: var(--s-2) 0; }
+.sos-wrap { display: grid; place-items: center; padding: var(--s-2) 0; position: relative; }
+/* The launch film's glow: a soft red light behind the one big button. */
+.sos-wrap::before { content: ""; position: absolute; inset: -12% -20%; background: radial-gradient(closest-side, rgba(217, 45, 58, 0.22), rgba(217, 45, 58, 0) 70%); pointer-events: none; z-index: -1; }
+.hero { isolation: isolate; }
 .sos {
   all: unset; box-sizing: border-box; cursor: pointer;
   position: relative; isolation: isolate;
