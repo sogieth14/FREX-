@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Phone, TriangleAlert } from "lucide-react";
 import { etaMinutes, formatDistance } from "@/lib/geo";
 import { postJson, useLive } from "@/lib/client/live";
+import { haptic } from "@/lib/client/haptics";
 import type { Alert, IncidentView } from "@/lib/types";
 import { LiveMap, type MapMarker } from "./LiveMap";
 
@@ -68,6 +69,7 @@ export function DispatchPanel({
   useEffect(() => {
     if (accepted && !announced.current) {
       announced.current = true;
+      haptic("arrived");
       onAccepted?.(accepted.responderName, etaMinutes(accepted.distanceM));
     }
   }, [accepted, onAccepted]);

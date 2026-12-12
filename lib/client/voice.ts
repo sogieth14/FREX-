@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { voiceIdFor } from "@/lib/voice-lines";
 import { nativeVoiceId, type VoiceLang } from "@/lib/native-voice";
+import { vibratePattern } from "./haptics";
 
 /**
  * Voice-first helpers. All of it runs in the browser with no key:
@@ -379,10 +380,7 @@ export function useMetronome(running: boolean, bpm: number, onBeat?: (n: number)
   return count;
 }
 
+/** Raw vibration, through lib/client/haptics (native in the Android app; off when the user turns Vibration off). */
 export function vibrate(pattern: number | number[]) {
-  try {
-    navigator.vibrate?.(pattern);
-  } catch {
-    /* not supported */
-  }
+  vibratePattern(pattern);
 }

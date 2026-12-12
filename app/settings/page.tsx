@@ -8,6 +8,7 @@ import { Page } from "@/components/Nav";
 import { InstallPanel } from "@/components/InstallPanel";
 import { useConfig } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
+import { canVibrate, haptic } from "@/lib/client/haptics";
 import { LINES } from "@/lib/voice-lines";
 import { STEPS } from "@/lib/scenario";
 import { VOICE_LANGS, type VoiceLang } from "@/lib/native-voice";
@@ -28,6 +29,8 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
 export default function SettingsPage() {
   const { prefs, update } = usePrefs();
   const config = useConfig();
+  const [vibes, setVibes] = useState(true);
+  useEffect(() => setVibes(canVibrate()), []);
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [support, setSupport] = useState({ stt: true, tts: true });
@@ -128,6 +131,15 @@ export default function SettingsPage() {
         <span className="label">Display</span>
         <Toggle label="Larger text" checked={prefs.largeText} onChange={(v) => update({ largeText: v })} />
         <Toggle label="High contrast" checked={prefs.highContrast} onChange={(v) => update({ highContrast: v })} />
+        <Toggle
+          label="Vibration"
+          hint={vibes ? "A short buzz when you press SOS, on each CPR push, and for right or wrong answers." : "This phone or browser can't vibrate (iPhones don't allow it for web apps)."}
+          checked={prefs.haptics !== false}
+          onChange={(v) => {
+            update({ haptics: v });
+            if (v) setTimeout(() => haptic("select"), 50);
+          }}
+        />
       </section>
 
       <section className="panel" id="contacts">

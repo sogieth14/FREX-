@@ -6,6 +6,7 @@ import { Siren } from "lucide-react";
 import { FrexLogo, Page } from "@/components/Nav";
 import { usePrefs } from "@/lib/client/prefs";
 import { unlockAudio } from "@/lib/client/voice";
+import { haptic } from "@/lib/client/haptics";
 
 /**
  * Home is one thing only: the SOS button. Everything else lives in the tabs
@@ -40,6 +41,7 @@ export default function Home() {
               // Unlock sound and speech inside this tap, then the SOS protocol:
               // call, texts and responders start, then "Who needs help?".
               unlockAudio();
+              haptic("sos");
               router.push("/sos");
             }}
           >

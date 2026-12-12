@@ -16,6 +16,8 @@ export interface Prefs {
   voiceLang: VoiceLang;
   largeText: boolean;
   highContrast: boolean;
+  /** Vibration feedback (Android). */
+  haptics?: boolean;
   simulateResponders: boolean;
   contacts: Contact[];
   /** First-run setup done (name, contacts, permissions). */
@@ -36,6 +38,7 @@ export const DEFAULT_PREFS: Prefs = {
   voiceLang: "en",
   largeText: false,
   highContrast: false,
+  haptics: true,
   simulateResponders: true,
   contacts: [],
   demoMode: true,

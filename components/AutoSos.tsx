@@ -6,6 +6,7 @@ import { CheckCircle2, FlaskConical, MessageSquareText, Phone, RotateCcw, Triang
 import { sosMessage } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
 import { isNativeApp, nativeCall, nativeLocate, nativeSendSms } from "@/lib/client/native";
+import { haptic } from "@/lib/client/haptics";
 
 type Status =
   | { kind: "idle" }
@@ -55,9 +56,11 @@ export function AutoSos({ condition, call = false }: { condition?: string; call?
     const res = await nativeSendSms(phones, message);
     if (!res || res.sent === 0) {
       setStatus({ kind: "failed", reason: res && "error" in res && res.error ? String(res.error) : "The text could not be sent. Check the SMS permission and signal." });
+      haptic("error");
       return;
     }
     setStatus({ kind: "sent", count: res.sent, at: Date.now(), located: Boolean(fix), failed: res.failed });
+    haptic("success");
   };
 
   useEffect(() => {

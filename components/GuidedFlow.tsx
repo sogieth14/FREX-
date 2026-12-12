@@ -30,7 +30,8 @@ import { CPR_PROMPTS, FIRST_STEP, MAIN_PATH, QUIZ, STEPS, matchOption, type Step
 import { getLocation, postJson, useConfig } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { LINES } from "@/lib/voice-lines";
-import { preloadLines, speak, stopSpeaking, unlockAudio, useListener, vibrate } from "@/lib/client/voice";
+import { preloadLines, speak, stopSpeaking, unlockAudio, useListener } from "@/lib/client/voice";
+import { haptic } from "@/lib/client/haptics";
 import type { Incident } from "@/lib/types";
 import { CallButtons, Disclaimer } from "./CallButtons";
 import { CprCoach, type RhythmStats } from "./CprCoach";
@@ -180,7 +181,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
     (option: StepOption) => {
       unlockAudio();
       stopSpeaking();
-      vibrate(20);
+      haptic("step");
       note(`${step.title} → ${option.label}`);
       if (option.effect === "raiseAlert") void raiseAlert();
       if (option.effect === "call767") call("767", true);

@@ -5,6 +5,7 @@ import { Check, ChevronLeft, ChevronRight, CircleQuestionMark, Clock, Flame, Gri
 import { D, FRAMES, SEGMENT_S, TARGETS, firstSentence, frameCaption, mcqRefs, pick, resolve, shuffle, type Lang, type Ref, type Unit } from "@/lib/academy/course";
 import { finishLesson, loseHeart, type AcademyState, type Ex, type LessonN, type Result } from "@/lib/academy/state";
 import { UI } from "@/lib/academy/ui";
+import { haptic } from "@/lib/client/haptics";
 import { AcIcon } from "./Icon";
 
 let actx: AudioContext | null = null;
@@ -281,6 +282,7 @@ export function Lesson({ unit, n, lang, state, exercises, commit, onExit }: Prop
       setShake((x) => x + 1);
     }
     if (state.sound) beep(right);
+    haptic(right ? "success" : "error");
     setOk(right);
     setChecked(true);
     setWhy(false);
@@ -324,6 +326,7 @@ export function Lesson({ unit, n, lang, state, exercises, commit, onExit }: Prop
         r = finishLesson(st, unit, n, T.earned, T.graded, T.wrongs, lang);
       });
       setFinish({ r: r!, secs: Math.round((Date.now() - T.start) / 1000), step: 0 });
+      haptic("arrived");
       return;
     }
     setI(i + 1);
@@ -453,7 +456,7 @@ export function Lesson({ unit, n, lang, state, exercises, commit, onExit }: Prop
           {optOrder.map((oi, j) => {
             const cls = checked ? (oi === q.c ? "right" : oi === sel ? "wrong" : "") : "";
             return (
-              <button key={oi} className={`ac-opt ${cls}`} role="radio" aria-checked={sel === oi} disabled={checked} onClick={() => setSel(oi)}>
+              <button key={oi} className={`ac-opt ${cls}`} role="radio" aria-checked={sel === oi} disabled={checked} onClick={() => { setSel(oi); haptic("tap"); }}>
                 <span className="ac-n">{j + 1}</span>
                 <span>{x.o[oi]}</span>
               </button>
@@ -476,7 +479,7 @@ export function Lesson({ unit, n, lang, state, exercises, commit, onExit }: Prop
             const o = e.o[oi];
             const cls = checked ? (o[3] ? "right" : oi === sel ? "wrong" : "") : "";
             return (
-              <button key={oi} className={`ac-opt ac-item ${cls}`} role="radio" aria-checked={sel === oi} disabled={checked} onClick={() => setSel(oi)}>
+              <button key={oi} className={`ac-opt ac-item ${cls}`} role="radio" aria-checked={sel === oi} disabled={checked} onClick={() => { setSel(oi); haptic("tap"); }}>
                 <span className="ac-ico">
                   <AcIcon name={o[0]} size={26} />
                 </span>
@@ -522,7 +525,7 @@ export function Lesson({ unit, n, lang, state, exercises, commit, onExit }: Prop
               key={sid}
               className={`ac-opt ${placed.includes(sid) ? "used" : ""}`}
               disabled={checked || placed.includes(sid)}
-              onClick={() => setPlaced([...placed, sid])}
+              onClick={() => { setPlaced([...placed, sid]); haptic("tap"); }}
             >
               <GripVertical aria-hidden size={18} />
               <span>{firstSentence(pick(p.s[sid].x, lang))}</span>
@@ -558,6 +561,7 @@ export function Lesson({ unit, n, lang, state, exercises, commit, onExit }: Prop
               const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
               const hit = Math.hypot(pt.x - tg.x, pt.y - tg.y) <= tg.r * 1.35;
               setMark({ x: pt.x, y: pt.y });
+              haptic("tap");
               setSel(hit ? 1 : 0);
             }}
           >

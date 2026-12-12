@@ -32,6 +32,7 @@ import { useInstall } from "@/lib/client/pwa";
 import { CONDITIONS, matchConditions, planFor } from "@/lib/first-aid";
 import { VOICE_LANGS, type VoiceLang } from "@/lib/native-voice";
 import { setVoiceLang } from "@/lib/client/voice";
+import { haptic } from "@/lib/client/haptics";
 
 /** Registration needs exactly this many emergency contacts. */
 const REQUIRED_CONTACTS = 5;
@@ -253,6 +254,7 @@ function Quiz({ onDone }: { onDone: (score: number) => void }) {
             disabled={picked !== null}
             onClick={() => {
               setPicked(true);
+              haptic(item.answer ? "success" : "error");
               if (item.answer) setScore((s) => s + 1);
             }}
           >
@@ -263,6 +265,7 @@ function Quiz({ onDone }: { onDone: (score: number) => void }) {
             disabled={picked !== null}
             onClick={() => {
               setPicked(false);
+              haptic(!item.answer ? "success" : "error");
               if (!item.answer) setScore((s) => s + 1);
             }}
           >

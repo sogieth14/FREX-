@@ -13,6 +13,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.telephony.SmsManager;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -257,5 +260,31 @@ public class FrexSosPlugin extends Plugin {
         r.put("accuracy", l.getAccuracy());
         r.put("ageMs", System.currentTimeMillis() - l.getTime());
         return r;
+    }
+
+    /** Haptics: plays an on/off pattern in ms ({ pattern: [on, off, on, ...] }) on the vibration motor. */
+    @PluginMethod
+    public void haptic(PluginCall call) {
+        try {
+            JSArray arr = call.getArray("pattern");
+            int n = arr == null ? 0 : arr.length();
+            if (n == 0) { call.resolve(); return; }
+            long[] timings = new long[n + 1];
+            timings[0] = 0; // start straight away
+            for (int i = 0; i < n; i++) timings[i + 1] = Math.max(0, Math.min(1000, arr.getLong(i)));
+            Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = (VibratorManager) getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                v = vm == null ? null : vm.getDefaultVibrator();
+            } else {
+                v = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v == null || !v.hasVibrator()) { call.resolve(); return; }
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(timings, -1));
+            else v.vibrate(timings, -1);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Vibration failed: " + e.getMessage());
+        }
     }
 }

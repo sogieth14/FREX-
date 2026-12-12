@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CPR_BPM, CPR_PROMPTS, CPR_TARGET } from "@/lib/scenario";
-import { useMetronome, vibrate } from "@/lib/client/voice";
+import { useMetronome } from "@/lib/client/voice";
+import { haptic } from "@/lib/client/haptics";
 import { LINES } from "@/lib/voice-lines";
 
 export interface RhythmStats {
@@ -36,7 +37,7 @@ export function CprCoach({
 
   const beat = useMetronome(true, CPR_BPM, (n) => {
     setPulse(n);
-    if (!practice && n % 2 === 0) vibrate(30);
+    if (!practice) haptic("beat");
   }, sound);
 
   useEffect(() => {
@@ -93,7 +94,7 @@ export function CprCoach({
   const press = () => {
     if (!practice) return;
     setTaps((t) => [...t.slice(-400), performance.now()]);
-    vibrate(15);
+    haptic("tap");
   };
 
   useEffect(() => {

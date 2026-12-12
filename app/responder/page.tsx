@@ -8,6 +8,7 @@ import { LAGOS_DEFAULT, distanceMeters, etaMinutes, formatDistance, offsetPoint 
 import { postJson, useConfig, useLive } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { beep, speak, unlockAudio, useListener, vibrate } from "@/lib/client/voice";
+import { haptic } from "@/lib/client/haptics";
 import type { Alert, Incident } from "@/lib/types";
 import { LINES } from "@/lib/voice-lines";
 
@@ -133,6 +134,7 @@ export default function ResponderPage() {
     setBusy(true);
     try {
       await postJson(`/api/incidents/${row.alert.incidentId}/respond`, { responderId: me.id, token: me.token, action });
+      if (action === "accept") haptic("success");
       if (action === "accept" && prefs.voice) void speak(LINES.responderAccepted, prefs.speechRate);
       await refresh();
     } catch (e) {

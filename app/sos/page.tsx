@@ -30,7 +30,8 @@ import { Page } from "@/components/Nav";
 import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
 import { UNIT_FOR_CONDITION } from "@/lib/academy/links";
-import { unlockAudio, vibrate } from "@/lib/client/voice";
+import { unlockAudio } from "@/lib/client/voice";
+import { haptic } from "@/lib/client/haptics";
 import type { Incident, Severity } from "@/lib/types";
 
 const MAX_SECONDS = 8;
@@ -214,22 +215,25 @@ export default function SosPage() {
         (w === "me" ? "The person who pressed SOS needs help themselves." : "A bystander pressed SOS for someone who is hurt and is filming the scene."),
     });
     setStage(w === "me" ? "me" : "camera");
-    vibrate(80);
+    haptic("select");
   }, [tell, prefs.demoMode]);
 
   // "Who needs help?" for 10 seconds. No answer means the user needs help.
   useEffect(() => {
     if (stage !== "who") return;
-    vibrate([200, 100, 200]);
+    haptic("alert");
     if (isNativeApp()) void nativeLocate(9000); // warm up GPS while they decide
     // Only time on screen counts: while the emergency call covers FREX, the question waits.
     let shown = 0;
     let last = Date.now();
+    let lastLeft = ASK_SECONDS;
     const t = setInterval(() => {
       const now = Date.now();
       if (document.visibilityState === "visible") shown += now - last;
       last = now;
       const remaining = ASK_SECONDS - Math.floor(shown / 1000);
+      if (remaining !== lastLeft && remaining > 0 && remaining <= 3) haptic("tick"); // the last three seconds
+      lastLeft = remaining;
       setLeft(Math.max(0, remaining));
       if (remaining <= 0) {
         clearInterval(t);
@@ -309,7 +313,7 @@ export default function SosPage() {
         const ai = data as AiAnswer;
         setAnswer(ai);
         if (ai.clarity !== "retake") tell({ condition: `${prefs.demoMode ? "[DEMO] " : ""}From the video: ${ai.condition}`.slice(0, 300), severity: ai.severity });
-        vibrate([120, 60, 120]);
+        haptic("success");
         if (ai.clarity === "retake") {
           setStage("retake");
         } else {
@@ -359,7 +363,7 @@ export default function SosPage() {
     recorder.start(500);
     setRecording(true);
     setSeconds(0);
-    vibrate(60);
+    haptic("select");
   };
 
   useEffect(() => {
@@ -715,7 +719,7 @@ export default function SosPage() {
               </span>
             </button>
             {current < steps.length - 1 ? (
-              <button className="btn btn-red" onClick={() => { setCurrent((c) => c + 1); vibrate(40); }}>
+              <button className="btn btn-red" onClick={() => { setCurrent((c) => c + 1); haptic("step"); }}>
                 <span className="btn-text">Done, next step</span>
                 <span className="btn-ico" aria-hidden>
                   <ArrowRight />
