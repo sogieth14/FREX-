@@ -52,6 +52,28 @@ describe("dispatch (GoodSAM rules)", () => {
     expect((await store.listAlerts(incident.id)).every((a) => a.simulated)).toBe(true);
   });
 
+  it("a tick that overlaps an accept does not undo it", async () => {
+    const store = new MemoryStore();
+    await store.saveResponder(realResponder("ada", 300, 0));
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: false }, T0);
+    // The tick reads the incident, then the accept is saved before the tick writes.
+    const realGet = store.getIncident.bind(store);
+    let first = true;
+    store.getIncident = async (id: string) => {
+      const snapshot = await realGet(id);
+      if (first && snapshot) {
+        first = false;
+        const copy = structuredClone(snapshot);
+        await respond(store, incident.id, "ada", "accept", T0 + 1000);
+        return copy;
+      }
+      return snapshot;
+    };
+    await advance(store, incident.id, T0 + ALERT_TIMEOUT_MS + 5000);
+    store.getIncident = realGet;
+    expect((await store.getIncident(incident.id))?.status).toBe("accepted");
+  });
+
   it("a decline sends the alert to the next nearest", async () => {
     const store = new MemoryStore();
     for (const [id, m] of [["a", 100], ["b", 200], ["c", 300], ["d", 400]] as const) {

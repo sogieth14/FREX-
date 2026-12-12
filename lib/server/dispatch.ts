@@ -180,6 +180,8 @@ export async function advance(store: Store, incidentId: string, now = Date.now()
   if (incident.status === "resolved" || incident.status === "cancelled") return incident;
   const alerts = await store.listAlerts(incidentId);
   const before = JSON.stringify([incident.status, incident.radiusIndex, incident.log.length]);
+  const startedAt = incident.updatedAt;
+  const logStart = incident.log.length;
 
   // Simulated answers and timeouts.
   for (const alert of alerts) {
@@ -215,6 +217,16 @@ export async function advance(store: Store, incidentId: string, now = Date.now()
 
   const after = JSON.stringify([incident.status, incident.radiusIndex, incident.log.length]);
   if (before !== after) {
+    // On serverless hosts an accept or an end can land while this tick runs:
+    // never write an older "searching" over it.
+    const latest = await store.getIncident(incidentId);
+    if (latest && latest.updatedAt > startedAt && ["accepted", "resolved", "cancelled"].includes(latest.status) && !["accepted", "resolved", "cancelled"].includes(incident.status)) {
+      const fresh = incident.log.slice(logStart);
+      latest.log = [...latest.log, ...fresh];
+      latest.updatedAt = now;
+      await store.saveIncident(latest);
+      return latest;
+    }
     incident.updatedAt = now;
     await store.saveIncident(incident);
   }
