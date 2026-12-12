@@ -18,6 +18,8 @@ export interface Prefs {
   highContrast: boolean;
   simulateResponders: boolean;
   contacts: Contact[];
+  /** First-run setup done (name, contacts, permissions). */
+  onboarded?: boolean;
   practice: { completedAt?: number; bestRhythm?: number; quizScore?: number; runs: number };
   responder: { id?: string; token?: string; name?: string; role?: string; phone?: string; sharePhone?: boolean };
 }

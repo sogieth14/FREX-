@@ -15,7 +15,7 @@ export const dynamic = "force-static";
 
 const VERSION = `frex-${process.env.VERCEL_DEPLOYMENT_ID ?? ""}${Date.now().toString(36)}`;
 
-const PAGES = ["/", "/sos", "/emergency", "/other", "/practice", "/settings", "/nearby", "/responder", "/voice"];
+const PAGES = ["/", "/sos", "/setup", "/emergency", "/other", "/practice", "/settings", "/nearby", "/responder", "/voice"];
 const FILES = [
   "/manifest.webmanifest",
   "/icon.svg",

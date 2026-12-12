@@ -9,3 +9,5 @@ voice-clips
 launch-clips
 public/voice/launch-*
 *.log
+android-shell
+.github

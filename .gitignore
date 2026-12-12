@@ -9,3 +9,6 @@ next-env.d.ts
 /voice-samples
 /voice-clips
 /public/voice/launch-*
+
+/android-shell/node_modules
+/android-shell/android

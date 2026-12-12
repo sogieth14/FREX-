@@ -241,3 +241,30 @@ export function smsLink(phones: string[], body: string) {
   const to = phones.map((p) => p.replace(/[^\d+]/g, "")).filter(Boolean).join(",");
   return `sms:${to}?&body=${encodeURIComponent(body)}`;
 }
+
+/**
+ * Typed description to conditions, on the phone, with no data. English plus
+ * common Nigerian Pidgin phrasing. Generous on purpose: a wrong extra tick only
+ * adds steps, a missed one could leave someone without help.
+ */
+const MATCHERS: Record<ConditionId, RegExp> = {
+  not_breathing: /not breath|no breath|stopped breath|isn'?t breathing|not breating|no dey breathe|no fit breathe|no pulse|heart (stop|attack)|cardiac|turn(ed|ing)? blue|lifeless|dead|collaps|cpr/i,
+  unconscious: /unconscious|passed out|pass out|faint|won'?t wake|not waking|not respond|unresponsive|knocked out|no dey wake|no dey answer|blackout|black out/i,
+  bleeding: /bleed|blood|cut|stab|wound|gash|bullet|shot|machete|knife|glass|deep cut|e dey bleed|plenty blood/i,
+  choking: /chok|can'?t breathe|cannot breathe|something (in|stuck in) (his|her|their)? ?throat|swallow|hold(ing)? (his|her|their)? ?throat|food stuck|fish bone|chocking/i,
+  head_neck: /head|neck|spine|back injur|fell from|fall from|fell off|crash|accident|okada|keke|danfo|hit by|knocked down|motorbike|car hit|pedestrian/i,
+  burn: /burn|fire|scald|hot water|hot oil|boiling|flame|electric|shock|acid|chemical|gas explo|explosion|e burn/i,
+  fracture: /broke|broken|fractur|bone|bent|twisted|dislocat|crack|can'?t move (his|her|their|my)? ?(leg|arm|hand)|swollen (leg|arm|ankle|wrist)|leg (is )?(broken|bent|twisted)|arm (is )?(broken|bent|twisted)/i,
+  seizure: /seiz|\bfitting\b|having a fit|convuls|shaking|jerking|epilep|foam(ing)? (at|for) (the )?mouth/i,
+};
+
+export function matchConditions(text: string): ConditionId[] {
+  const t = text.trim();
+  if (!t) return [];
+  const hits = CONDITION_IDS.filter((id) => MATCHERS[id].test(t));
+  // "Can't breathe" while awake is choking, not cardiac arrest.
+  if (hits.includes("choking") && hits.includes("not_breathing") && !/collaps|unconscious|cpr|no pulse|heart/i.test(t)) {
+    return hits.filter((id) => id !== "not_breathing");
+  }
+  return hits;
+}

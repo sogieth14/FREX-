@@ -1,0 +1,73 @@
+name: Android APK
+
+# Builds the FREX Android app (android-shell/) on GitHub's servers and puts
+# frex.apk on the `android-build` branch. On failure the build log goes there
+# instead, so it can be read with plain git.
+on:
+  push:
+    branches: [main]
+    paths: ["android-shell/**", "public/icon-192.png", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build APK
+        working-directory: android-shell
+        run: |
+          set -o pipefail
+          {
+            npm install --no-audit --no-fund
+            npx cap add android
+            bash patch-android.sh
+            npx cap sync android
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          } 2>&1 | tee ../../build.log
+
+      - name: Publish APK
+        if: success()
+        run: |
+          mkdir out
+          cp android-shell/android/app/build/outputs/apk/debug/app-debug.apk out/frex.apk
+          tail -n 40 build.log > out/build.log
+          cd out
+          git init -q
+          git checkout -q -b android-build
+          git add .
+          git -c user.name=frex-ci -c user.email=frex-ci@users.noreply.github.com commit -qm "FREX APK from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" android-build
+
+      - name: Publish failure log
+        if: failure()
+        run: |
+          mkdir -p fail && cp build.log fail/build.log 2>/dev/null || echo "no log" > fail/build.log
+          echo "FAILED ${GITHUB_SHA::7}" > fail/STATUS
+          cd fail
+          git init -q
+          git checkout -q -b android-build
+          git add .
+          git -c user.name=frex-ci -c user.email=frex-ci@users.noreply.github.com commit -qm "FREX APK build FAILED at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" android-build
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: frex-apk
+          path: android-shell/android/app/build/outputs/apk/debug/app-debug.apk

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIPS, CLIP_IDS, CONDITIONS, CONDITION_IDS, planFor, smsLink, sosMessage } from "@/lib/first-aid";
+import { CLIPS, CLIP_IDS, CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage } from "@/lib/first-aid";
 
 describe("first-aid library", () => {
   it("every clip id has captions and every step points at a real clip", () => {
@@ -30,6 +30,17 @@ describe("first-aid library", () => {
 
   it("gives general steps when nothing is picked", () => {
     expect(planFor([]).map((s) => s.clip)).toEqual(["safety", "call", "stay"]);
+  });
+
+  it("matches typed descriptions on the phone, including Pidgin", () => {
+    expect(matchConditions("he is bleeding a lot from his leg and the bone is broken")).toEqual(expect.arrayContaining(["bleeding", "fracture"]));
+    expect(matchConditions("e no dey breathe, he collapsed")).toContain("not_breathing");
+    expect(matchConditions("my baby is choking, can't breathe")).toEqual(["choking"]);
+    expect(matchConditions("hot oil burn her hand")).toEqual(["burn"]);
+    expect(matchConditions("okada crash, he fell on his head")).toContain("head_neck");
+    expect(matchConditions("she is fitting and jerking")).toContain("seizure");
+    expect(matchConditions("bleeding from the arm")).not.toContain("fracture");
+    expect(matchConditions("")).toEqual([]);
   });
 
   it("builds an SOS text with a map link and an sms: link", () => {

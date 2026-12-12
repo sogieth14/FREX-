@@ -18,8 +18,10 @@ import {
 } from "lucide-react";
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { InstructionClip } from "@/components/InstructionClip";
+import { AutoSos } from "@/components/AutoSos";
+import { isNativeApp } from "@/lib/client/native";
 import { Page } from "@/components/Nav";
-import { CONDITIONS, CONDITION_IDS, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
+import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
 import { vibrate } from "@/lib/client/voice";
 import type { Severity } from "@/lib/types";
@@ -107,11 +109,14 @@ export default function SosPage() {
   const [answer, setAnswer] = useState<AiAnswer | null>(null);
   const [fallbackReason, setFallbackReason] = useState("");
   const [picked, setPicked] = useState<ConditionId[]>([]);
+  const [described, setDescribed] = useState("");
   const [steps, setSteps] = useState<AidStep[]>([]);
   const [current, setCurrent] = useState(0);
   const [attempt, setAttempt] = useState(1);
   const [position, setPosition] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const [online, setOnline] = useState(true);
+  const [native, setNative] = useState(false);
+  useEffect(() => setNative(isNativeApp()), []);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -284,8 +289,11 @@ export default function SosPage() {
     }
   };
 
+  const found = matchConditions(described).filter((id) => !picked.includes(id));
   const showPicked = () => {
-    setSteps(planFor(picked));
+    const all = [...picked, ...found];
+    setPicked(all);
+    setSteps(planFor(all));
     setCurrent(0);
     setStage("steps");
   };
@@ -308,7 +316,8 @@ export default function SosPage() {
     <Page title="SOS">
       <section className="sos-top">
         <CallButtons compact />
-        {sms ? (
+        <AutoSos />
+        {native ? null : sms ? (
           <a className="btn btn-dark btn-sm sos-sms" href={sms}>
             <span className="btn-text">
               Text my {prefs.contacts.length === 1 ? prefs.contacts[0].name || "contact" : `${prefs.contacts.length} contacts`}
@@ -428,7 +437,23 @@ export default function SosPage() {
       {stage === "picker" && (
         <section className="stack enter">
           <h1 className="sos-head">What do you see?</h1>
-          {fallbackReason ? <p className="mute">{fallbackReason}</p> : <p className="mute">Tap everything that applies.</p>}
+          {fallbackReason ? <p className="mute">{fallbackReason}</p> : <p className="mute">Tap everything that applies, or type it. Works with no data.</p>}
+          <label className="field describe">
+            Type what you see
+            <input
+              value={described}
+              onChange={(e) => setDescribed(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && showPicked()}
+              placeholder="e.g. bleeding from the leg, bone looks broken"
+              enterKeyHint="go"
+              maxLength={200}
+            />
+          </label>
+          {found.length > 0 && (
+            <p className="found" aria-live="polite">
+              FREX will also cover: <strong>{found.map((id) => CONDITIONS[id].label).join(", ")}</strong>
+            </p>
+          )}
           <div className="pick-grid">
             {CONDITION_IDS.map((id) => {
               const c = CONDITIONS[id];
@@ -453,7 +478,7 @@ export default function SosPage() {
             })}
           </div>
           <button className="btn btn-red" onClick={showPicked}>
-            <span className="btn-text">{picked.length ? "Show me what to do" : "Not sure, show general steps"}</span>
+            <span className="btn-text">{picked.length || found.length ? "Show me what to do" : "Not sure, show general steps"}</span>
             <span className="btn-ico" aria-hidden>
               <ArrowRight />
             </span>

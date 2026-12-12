@@ -1,0 +1,10 @@
+{
+  "name": "frex-android",
+  "private": true,
+  "description": "Android app shell for FREX. Built on GitHub Actions (.github/workflows/android.yml); nothing here is installed on the laptop.",
+  "dependencies": {
+    "@capacitor/android": "6.2.0",
+    "@capacitor/cli": "6.2.0",
+    "@capacitor/core": "6.2.0"
+  }
+}

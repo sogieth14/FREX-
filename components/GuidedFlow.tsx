@@ -35,6 +35,7 @@ import type { Incident } from "@/lib/types";
 import { CallButtons, Disclaimer } from "./CallButtons";
 import { CprCoach, type RhythmStats } from "./CprCoach";
 import { DispatchPanel } from "./DispatchPanel";
+import { AutoSos } from "./AutoSos";
 
 interface TimelineEntry {
   at: number;
@@ -336,6 +337,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
       )}
 
       <main className="flow-main" id="main">
+        {!practice && <AutoSos condition="Someone has collapsed." />}
         <div className="stack enter" key={stepId}>
           <div className="step-head">
             <span className={`badge-icon big ${step.icon === "done" ? "green" : "red"}`} aria-hidden>

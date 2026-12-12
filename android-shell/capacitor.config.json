@@ -1,0 +1,15 @@
+{
+  "appId": "ng.frex.app",
+  "appName": "FREX",
+  "webDir": "www",
+  "backgroundColor": "#0d1012",
+  "server": {
+    "url": "https://first-responder-mu.vercel.app",
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#0d1012",
+    "allowMixedContent": false
+  }
+}
