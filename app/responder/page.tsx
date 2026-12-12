@@ -106,13 +106,23 @@ export default function ResponderPage() {
     return () => navigator.geolocation.clearWatch(watch);
   }, [onCall, demoLocation]);
 
+  // The first sign-in must finish before another starts, or one phone
+  // registers several times (and fills every alert slot by itself).
+  const joining = useRef<Promise<unknown> | null>(null);
+  const idRef = useRef<{ id?: string; token?: string }>({});
+  useEffect(() => {
+    if (me.id && me.token) idRef.current = { id: me.id, token: me.token };
+  }, [me.id, me.token]);
+
   const heartbeat = useCallback(
     async (available: boolean) => {
       if (!position || !name.trim()) return;
+      if (!idRef.current.id && joining.current) await joining.current.catch(() => undefined);
+      const { id, token } = idRef.current.id ? idRef.current : { id: me.id, token: me.token };
       try {
-        const res = await postJson<{ id: string; token: string }>("/api/responders", {
-          id: me.id,
-          token: me.token,
+        const request = postJson<{ id: string; token: string }>("/api/responders", {
+          id,
+          token,
           name: name.trim(),
           role,
           lat: position.lat,
@@ -122,10 +132,16 @@ export default function ResponderPage() {
           sharePhone: sharePhone && Boolean(phone.trim()),
           ...(sharePhone && phone.trim() ? { phone: phone.trim() } : {}),
         });
+        if (!id) joining.current = request;
+        const res = await request;
+        idRef.current = { id: res.id, token: res.token };
         if (res.id !== me.id || res.token !== me.token) update({ responder: { id: res.id, token: res.token, name, role, phone, sharePhone } });
         setError("");
       } catch (e) {
-        if ((e as { status?: number }).status === 403) update({ responder: { name, role, phone, sharePhone } });
+        if ((e as { status?: number }).status === 403) {
+          idRef.current = {};
+          update({ responder: { name, role, phone, sharePhone } });
+        }
         setError((e as Error).message);
       }
     },
