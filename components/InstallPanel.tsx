@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Download, HardDriveDownload } from "lucide-react";
 import { saveForOffline, useInstall } from "@/lib/client/pwa";
+import { isNativeApp } from "@/lib/client/native";
 
 /** "Install FREX" plus "save voices for offline". Shown in Settings and, compact, on Home. */
 export function InstallPanel({ compact = false }: { compact?: boolean }) {
   const { installed, canPrompt, ios, install } = useInstall();
   const [saving, setSaving] = useState<"" | "busy" | "done" | "none">("");
   const [controlled, setControlled] = useState(false);
+  const [native, setNative] = useState(false);
   useEffect(() => {
+    setNative(isNativeApp());
     setControlled(Boolean(navigator.serviceWorker?.controller));
     navigator.serviceWorker?.addEventListener("controllerchange", () => setControlled(true));
   }, []);
@@ -63,6 +66,17 @@ export function InstallPanel({ compact = false }: { compact?: boolean }) {
         </ol>
       ) : (
         <p className="mute small">To install, open your browser menu and choose &ldquo;Install app&rdquo; or &ldquo;Add to Home screen&rdquo;.</p>
+      )}
+      {!native && (
+        <a className="btn btn-light btn-sm" href="/frex.apk" download="FREX.apk">
+          <span className="btn-text">
+            Get the Android app
+            <small>3.8 MB. Texts your contacts from the SIM when you press SOS, no data needed.</small>
+          </span>
+          <span className="btn-ico" aria-hidden>
+            <Download />
+          </span>
+        </a>
       )}
       <p className="mute small">
         {controlled

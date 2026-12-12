@@ -12,3 +12,4 @@ next-env.d.ts
 
 /android-shell/node_modules
 /android-shell/android
+/public/frex.apk
