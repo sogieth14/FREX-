@@ -1,0 +1,328 @@
+import { RADIUS_LADDER_M, WAVE_SIZE, distanceMeters, formatDistance, moveToward, offsetPoint } from "@/lib/geo";
+import type { Alert, Incident, IncidentView, PublicResponder, Responder, Severity } from "@/lib/types";
+import type { Store } from "./store";
+
+/**
+ * FREX dispatch, following GoodSAM:
+ *  1. Alert the 3 nearest available responders.
+ *  2. Start at 500 m. If fewer than 3 are inside the circle, widen
+ *     (1 km, 2 km, 5 km, up to 10 km for rural areas).
+ *  3. A decline, or no answer within ALERT_TIMEOUT_MS, frees the slot and the
+ *     next-nearest responder gets the alert (widening again if needed).
+ *  4. First accept wins; the other pending alerts are stood down.
+ *
+ * The engine is stateless between calls: every call reads the store, moves
+ * the incident forward to `now`, and writes it back. That is why it works the
+ * same on one laptop process and on serverless (Vercel) functions.
+ */
+
+export const ALERT_TIMEOUT_MS = 30_000;
+/** How fast a simulated responder travels to the scene (m/s). */
+const SIM_SPEED_MS = 9;
+const EXHAUSTED_RETRY_MS = 10_000;
+
+interface SimProfile {
+  name: string;
+  role: string;
+  distanceM: number;
+  bearing: number;
+  decision: "accept" | "decline" | "ignore";
+  delayMs: number;
+}
+
+/**
+ * Demo responders placed around each new incident. The script shows every
+ * rule: two within 500 m so the search widens to 1 km to reach three people,
+ * the nearest declines so the next-nearest (1.3 km, needs 2 km) is alerted,
+ * and that person accepts.
+ */
+export const SIM_PROFILES: SimProfile[] = [
+  { name: "Tunde A.", role: "First-aid certified", distanceM: 260, bearing: 40, decision: "decline", delayMs: 5_000 },
+  { name: "Amina B.", role: "Red Cross volunteer", distanceM: 430, bearing: 200, decision: "ignore", delayMs: 0 },
+  { name: "Chidi O.", role: "Off-duty nurse", distanceM: 780, bearing: 310, decision: "ignore", delayMs: 0 },
+  { name: "Ngozi E.", role: "Community health worker", distanceM: 1_300, bearing: 120, decision: "accept", delayMs: 6_000 },
+  { name: "Ibrahim K.", role: "Estate security, CPR trained", distanceM: 1_900, bearing: 260, decision: "ignore", delayMs: 0 },
+  { name: "Folake M.", role: "Medical student", distanceM: 3_600, bearing: 80, decision: "accept", delayMs: 7_000 },
+  { name: "Emeka U.", role: "Paramedic, off duty", distanceM: 6_500, bearing: 170, decision: "accept", delayMs: 8_000 },
+];
+
+type SimResponder = Responder & { simDecision?: SimProfile["decision"]; simDelayMs?: number };
+
+const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+
+function log(incident: Incident, text: string, at = Date.now()) {
+  incident.log.push({ at, text });
+  if (incident.log.length > 60) incident.log.splice(0, incident.log.length - 60);
+}
+
+export interface CreateIncidentInput {
+  lat: number;
+  lng: number;
+  accuracy?: number;
+  reporterName?: string;
+  severity?: Severity;
+  condition?: string;
+  transcript?: string;
+  simulate?: boolean;
+}
+
+export async function createIncident(store: Store, input: CreateIncidentInput, now = Date.now()) {
+  const incident: Incident = {
+    id: newId(),
+    createdAt: now,
+    updatedAt: now,
+    lat: input.lat,
+    lng: input.lng,
+    accuracy: input.accuracy,
+    reporterName: input.reporterName?.trim().slice(0, 40) || "A bystander",
+    severity: input.severity ?? "High",
+    condition: input.condition?.trim().slice(0, 300) || "Medical emergency",
+    transcript: input.transcript?.trim().slice(0, 1000) || undefined,
+    status: "searching",
+    radiusIndex: 0,
+    radiusM: RADIUS_LADDER_M[0],
+    simulate: input.simulate !== false,
+    acceptedBy: [],
+    log: [],
+  };
+  log(incident, "Emergency raised. Searching within 500 m.", now);
+
+  if (incident.simulate) {
+    for (const profile of SIM_PROFILES) {
+      const point = offsetPoint(incident, profile.distanceM, profile.bearing);
+      const sim: SimResponder = {
+        id: `sim-${incident.id}-${profile.name.split(" ")[0].toLowerCase()}`,
+        name: profile.name,
+        role: profile.role,
+        lat: point.lat,
+        lng: point.lng,
+        available: true,
+        lastSeen: now,
+        simulated: true,
+        simIncidentId: incident.id,
+        simDecision: profile.decision,
+        simDelayMs: profile.delayMs,
+      };
+      await store.saveResponder(sim);
+    }
+  }
+
+  await fill(store, incident, [], now);
+  incident.updatedAt = now;
+  await store.saveIncident(incident);
+  return incident;
+}
+
+/** Sends alerts until WAVE_SIZE are outstanding, widening the radius as needed. */
+async function fill(store: Store, incident: Incident, alerts: Alert[], now: number) {
+  if (incident.status !== "searching") return;
+  const alertedIds = alerts.map((a) => a.responderId);
+  let need = WAVE_SIZE - alerts.filter((a) => a.status === "pending").length;
+
+  while (need > 0) {
+    const radius = RADIUS_LADDER_M[incident.radiusIndex];
+    const hits = await store.nearby(incident, radius, alertedIds, need, incident.simulate ? incident.id : undefined);
+    if (hits.length < need && incident.radiusIndex < RADIUS_LADDER_M.length - 1) {
+      incident.radiusIndex += 1;
+      incident.radiusM = RADIUS_LADDER_M[incident.radiusIndex];
+      log(incident, `Not enough responders close by. Widened search to ${formatDistance(incident.radiusM)}.`, now);
+      continue;
+    }
+    for (const hit of hits) {
+      const sim = hit.responder as SimResponder;
+      const alert: Alert = {
+        id: `${incident.id}-${hit.responder.id}`,
+        incidentId: incident.id,
+        responderId: hit.responder.id,
+        responderName: hit.responder.name,
+        responderRole: hit.responder.role,
+        distanceM: Math.round(hit.distanceM),
+        radiusM: radius,
+        status: "pending",
+        sentAt: now,
+        simulated: Boolean(sim.simulated),
+        ...(sim.simulated && sim.simDecision !== "ignore"
+          ? { simDecision: sim.simDecision, simDecideAt: now + (sim.simDelayMs ?? 5_000) }
+          : sim.simulated
+            ? { simDecision: "ignore" as const }
+            : {}),
+      };
+      alerts.push(alert);
+      alertedIds.push(alert.responderId);
+      await store.saveAlert(alert);
+      log(incident, `Alerted ${alert.responderName} (${formatDistance(alert.distanceM)} away).`, now);
+    }
+    need -= hits.length;
+    break;
+  }
+
+  const pending = alerts.filter((a) => a.status === "pending").length;
+  if (pending === 0 && incident.acceptedBy.length === 0) {
+    incident.status = "exhausted";
+    log(incident, "No responder available within 10 km. Call 767 or 112 now.", now);
+  }
+}
+
+/** Moves an incident forward to `now`: simulated answers, timeouts, refills, movement. */
+export async function advance(store: Store, incidentId: string, now = Date.now()) {
+  const incident = await store.getIncident(incidentId);
+  if (!incident) return null;
+  if (incident.status === "resolved" || incident.status === "cancelled") return incident;
+  const alerts = await store.listAlerts(incidentId);
+  const before = JSON.stringify([incident.status, incident.radiusIndex, incident.log.length]);
+
+  // Simulated answers and timeouts.
+  for (const alert of alerts) {
+    if (alert.status !== "pending") continue;
+    if (alert.simDecideAt && alert.simDecision && alert.simDecision !== "ignore" && now >= alert.simDecideAt) {
+      await applyResponse(store, incident, alerts, alert, alert.simDecision, alert.simDecideAt);
+    } else if (now - alert.sentAt >= ALERT_TIMEOUT_MS) {
+      alert.status = "expired";
+      alert.respondedAt = now;
+      await store.saveAlert(alert);
+      log(incident, `${alert.responderName} did not answer in ${ALERT_TIMEOUT_MS / 1000}s. Trying the next nearest.`, now);
+    }
+  }
+
+  if (incident.status === "exhausted" && now - incident.updatedAt > EXHAUSTED_RETRY_MS) {
+    incident.status = "searching";
+    incident.updatedAt = now;
+    log(incident, "Searching again for anyone who has come on call.", now);
+  }
+  await fill(store, incident, alerts, now);
+
+  // Simulated responders who accepted travel toward the scene.
+  for (const responderId of incident.acceptedBy) {
+    const responder = await store.getResponder(responderId);
+    if (!responder?.simulated) continue;
+    const distance = distanceMeters(responder, incident);
+    if (distance <= 15) continue;
+    const step = SIM_SPEED_MS * Math.min(10, Math.max(0, (now - responder.lastSeen) / 1000));
+    const next = moveToward(responder, incident, step);
+    await store.saveResponder({ ...responder, ...next, lastSeen: now });
+    if (distanceMeters(next, incident) <= 15) log(incident, `${responder.name} has arrived at the scene.`, now);
+  }
+
+  const after = JSON.stringify([incident.status, incident.radiusIndex, incident.log.length]);
+  if (before !== after) {
+    incident.updatedAt = now;
+    await store.saveIncident(incident);
+  }
+  return incident;
+}
+
+async function applyResponse(
+  store: Store,
+  incident: Incident,
+  alerts: Alert[],
+  alert: Alert,
+  action: "accept" | "decline",
+  now: number,
+) {
+  alert.respondedAt = now;
+  if (action === "decline") {
+    alert.status = "declined";
+    await store.saveAlert(alert);
+    log(incident, `${alert.responderName} declined. Alerting the next nearest responder.`, now);
+    return;
+  }
+  if (incident.status !== "searching" && incident.status !== "exhausted") {
+    // Someone already accepted: thank them, stand them down.
+    alert.status = "stood_down";
+    await store.saveAlert(alert);
+    return;
+  }
+  alert.status = "accepted";
+  await store.saveAlert(alert);
+  incident.status = "accepted";
+  if (!incident.acceptedBy.includes(alert.responderId)) incident.acceptedBy.push(alert.responderId);
+  log(incident, `${alert.responderName} accepted and is on the way (${formatDistance(alert.distanceM)}).`, now);
+  for (const other of alerts) {
+    if (other.status === "pending" && other.id !== alert.id) {
+      other.status = "stood_down";
+      other.respondedAt = now;
+      await store.saveAlert(other);
+    }
+  }
+  const responder = await store.getResponder(alert.responderId);
+  if (responder) await store.saveResponder({ ...responder, lastSeen: now });
+}
+
+export type ResponderAction = "accept" | "decline" | "cancel" | "arrived";
+
+/** A real responder answers. Returns an error string or null. */
+export async function respond(
+  store: Store,
+  incidentId: string,
+  responderId: string,
+  action: ResponderAction,
+  now = Date.now(),
+): Promise<string | null> {
+  const incident = await store.getIncident(incidentId);
+  if (!incident) return "Incident not found.";
+  const alerts = await store.listAlerts(incidentId);
+  const alert = alerts.find((a) => a.responderId === responderId);
+  if (!alert) return "You were not alerted for this incident.";
+
+  if (action === "accept" || action === "decline") {
+    if (alert.status !== "pending") return `This alert is already ${alert.status.replace("_", " ")}.`;
+    await applyResponse(store, incident, alerts, alert, action, now);
+    await fill(store, incident, alerts, now);
+  } else if (action === "cancel") {
+    if (alert.status !== "accepted") return "You have not accepted this incident.";
+    alert.status = "declined";
+    alert.respondedAt = now;
+    await store.saveAlert(alert);
+    incident.acceptedBy = incident.acceptedBy.filter((id) => id !== responderId);
+    log(incident, `${alert.responderName} can no longer come. Searching again.`, now);
+    if (incident.acceptedBy.length === 0 && incident.status === "accepted") {
+      incident.status = "searching";
+      await fill(store, incident, alerts, now);
+    }
+  } else if (action === "arrived") {
+    log(incident, `${alert.responderName} has arrived at the scene.`, now);
+  }
+  incident.updatedAt = now;
+  await store.saveIncident(incident);
+  return null;
+}
+
+export async function closeIncident(store: Store, incidentId: string, status: "resolved" | "cancelled", now = Date.now()) {
+  const incident = await store.getIncident(incidentId);
+  if (!incident) return null;
+  incident.status = status;
+  incident.updatedAt = now;
+  log(incident, status === "resolved" ? "Marked resolved. Thank you." : "Alert cancelled by the reporter.", now);
+  for (const alert of await store.listAlerts(incidentId)) {
+    if (alert.status === "pending") {
+      alert.status = "stood_down";
+      alert.respondedAt = now;
+      await store.saveAlert(alert);
+    }
+  }
+  await store.saveIncident(incident);
+  for (const responder of await store.listResponders()) {
+    if (responder.simulated && responder.simIncidentId === incidentId) await store.removeResponder(responder.id);
+  }
+  return incident;
+}
+
+export function toPublic(responder: Responder): PublicResponder {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { tokenHash, ...rest } = responder as SimResponder;
+  const clean = { ...rest } as Record<string, unknown>;
+  delete clean.simDecision;
+  delete clean.simDelayMs;
+  return clean as unknown as PublicResponder;
+}
+
+export async function incidentView(store: Store, incidentId: string): Promise<IncidentView | null> {
+  const incident = await store.getIncident(incidentId);
+  if (!incident) return null;
+  const alerts = await store.listAlerts(incidentId);
+  const ids = new Set(alerts.map((a) => a.responderId));
+  const responders = (await store.listResponders())
+    .filter((r) => ids.has(r.id) || r.simIncidentId === incidentId)
+    .map(toPublic);
+  return { incident, alerts, responders };
+}

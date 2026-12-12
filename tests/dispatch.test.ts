@@ -1,0 +1,96 @@
+﻿import { describe, expect, it } from "vitest";
+import { cellsAround, distanceMeters, offsetPoint, LAGOS_DEFAULT } from "@/lib/geo";
+import { ALERT_TIMEOUT_MS, advance, closeIncident, createIncident, respond } from "@/lib/server/dispatch";
+import { MemoryStore } from "@/lib/server/store-memory";
+import type { Responder } from "@/lib/types";
+
+const T0 = 1_800_000_000_000;
+
+function realResponder(id: string, meters: number, bearing = 0, now = T0): Responder {
+  const p = offsetPoint(LAGOS_DEFAULT, meters, bearing);
+  return { id, name: id, role: "Volunteer", lat: p.lat, lng: p.lng, available: true, lastSeen: now };
+}
+
+describe("geo", () => {
+  it("offsetPoint and distance agree", () => {
+    const p = offsetPoint(LAGOS_DEFAULT, 1234, 77);
+    expect(Math.abs(distanceMeters(LAGOS_DEFAULT, p) - 1234)).toBeLessThan(1);
+  });
+  it("grid search covers the circle", () => {
+    expect(cellsAround(LAGOS_DEFAULT, 500).length).toBeGreaterThan(4);
+  });
+});
+
+describe("dispatch (GoodSAM rules)", () => {
+  it("alerts the 3 nearest, widening from 500 m to reach three", async () => {
+    const store = new MemoryStore();
+    await store.saveResponder(realResponder("a", 200, 0));
+    await store.saveResponder(realResponder("b", 450, 90));
+    await store.saveResponder(realResponder("c", 900, 180));
+    await store.saveResponder(realResponder("d", 1500, 270));
+    await store.saveResponder(realResponder("far", 20_000, 0));
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: false }, T0);
+    const alerts = await store.listAlerts(incident.id);
+    expect(alerts.map((a) => a.responderId)).toEqual(["a", "b", "c"]);
+    expect(incident.radiusM).toBe(1000);
+  });
+
+  it("a decline sends the alert to the next nearest", async () => {
+    const store = new MemoryStore();
+    for (const [id, m] of [["a", 100], ["b", 200], ["c", 300], ["d", 400]] as const) {
+      await store.saveResponder(realResponder(id, m));
+    }
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: false }, T0);
+    expect(await respond(store, incident.id, "a", "decline", T0 + 1000)).toBeNull();
+    const alerts = await store.listAlerts(incident.id);
+    expect(alerts.find((a) => a.responderId === "a")?.status).toBe("declined");
+    expect(alerts.find((a) => a.responderId === "d")?.status).toBe("pending");
+  });
+
+  it("no answer in time widens and alerts the next ones; accept stands others down", async () => {
+    const store = new MemoryStore();
+    for (const [id, m] of [["a", 100], ["b", 200], ["c", 300], ["d", 3000]] as const) {
+      await store.saveResponder(realResponder(id, m, 0, T0 + ALERT_TIMEOUT_MS));
+    }
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: false }, T0);
+    const after = await advance(store, incident.id, T0 + ALERT_TIMEOUT_MS + 1);
+    expect(after?.radiusM).toBe(10_000);
+    const alerts = await store.listAlerts(incident.id);
+    expect(alerts.filter((a) => a.status === "expired")).toHaveLength(3);
+    expect(alerts.find((a) => a.responderId === "d")?.status).toBe("pending");
+    await respond(store, incident.id, "d", "accept", T0 + ALERT_TIMEOUT_MS + 2000);
+    expect((await store.getIncident(incident.id))?.status).toBe("accepted");
+  });
+
+  it("nobody within 10 km means exhausted (call 767/112)", async () => {
+    const store = new MemoryStore();
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: false }, T0);
+    expect(incident.status).toBe("exhausted");
+    expect(incident.radiusM).toBe(10_000);
+  });
+
+  it("demo mode plays out: decline, next nearest, accept", async () => {
+    const store = new MemoryStore();
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT }, T0);
+    const first = await store.listAlerts(incident.id);
+    expect(first.map((a) => a.responderName)).toEqual(["Tunde A.", "Amina B.", "Chidi O."]);
+    await advance(store, incident.id, T0 + 5_500);
+    const second = await store.listAlerts(incident.id);
+    expect(second.find((a) => a.responderName === "Tunde A.")?.status).toBe("declined");
+    expect(second.find((a) => a.responderName === "Ngozi E.")?.status).toBe("pending");
+    await advance(store, incident.id, T0 + 12_000);
+    const done = await store.getIncident(incident.id);
+    expect(done?.status).toBe("accepted");
+    expect(done?.radiusM).toBe(2000);
+    // Simulated responders are separate per incident and cleaned up on close.
+    await closeIncident(store, incident.id, "resolved", T0 + 20_000);
+    expect((await store.listResponders()).length).toBe(0);
+  });
+
+  it("stale real responders are skipped", async () => {
+    const store = new MemoryStore();
+    await store.saveResponder(realResponder("old", 100, 0, Date.now() - 10 * 60_000));
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: false }, Date.now());
+    expect((await store.listAlerts(incident.id)).length).toBe(0);
+  });
+});

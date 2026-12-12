@@ -1,0 +1,38 @@
+/**
+ * Server configuration. Every integration is optional: a missing key puts
+ * that one feature into demo mode and everything else keeps working.
+ *
+ * The 8 settings in .env.local are the same names as the first FREX build.
+ * Supabase settings are optional extras, only needed for hosting on Vercel.
+ */
+const read = (name: string) => process.env[name]?.trim() || "";
+
+export const env = {
+  anthropicKey: () => read("ANTHROPIC_API_KEY"),
+  anthropicModel: () => read("ANTHROPIC_MODEL") || "claude-opus-5-5",
+  openaiKey: () => read("OPENAI_API_KEY"),
+  twilioSid: () => read("TWILIO_ACCOUNT_SID"),
+  twilioToken: () => read("TWILIO_AUTH_TOKEN"),
+  twilioFrom: () => read("TWILIO_FROM_NUMBER"),
+  rateLimitPerMinute: () => {
+    const value = Number(read("RATE_LIMIT_PER_MINUTE"));
+    return Number.isFinite(value) && value > 0 ? value : 10;
+  },
+  supabaseUrl: () => read("NEXT_PUBLIC_SUPABASE_URL"),
+  supabaseAnonKey: () => read("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+  supabaseServiceKey: () => read("SUPABASE_SERVICE_ROLE_KEY"),
+};
+
+export function integrations() {
+  return {
+    ai: Boolean(env.anthropicKey()),
+    transcription: Boolean(env.openaiKey()),
+    sms: Boolean(env.twilioSid() && env.twilioToken() && env.twilioFrom()),
+    supabase: Boolean(env.supabaseUrl() && env.supabaseAnonKey() && env.supabaseServiceKey()),
+  };
+}
+
+/** True on serverless hosts (Vercel), where in-memory state is not shared. */
+export function isServerless() {
+  return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}

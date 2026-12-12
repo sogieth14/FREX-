@@ -1,0 +1,104 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { Map as LeafletMap, LayerGroup } from "leaflet";
+
+export interface MapMarker {
+  id: string;
+  lat: number;
+  lng: number;
+  kind: "incident" | "accepted" | "pending" | "declined" | "idle" | "me";
+  label: string;
+}
+
+/**
+ * OpenStreetMap via Leaflet (no key needed). Shows the scene, the current
+ * search radius, and responders coloured by alert status.
+ */
+export function LiveMap({
+  markers,
+  radiusM,
+  center,
+  height = 260,
+  label = "Map of the emergency and nearby responders",
+}: {
+  markers: MapMarker[];
+  radiusM?: number;
+  center: { lat: number; lng: number };
+  height?: number;
+  label?: string;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const layerRef = useRef<LayerGroup | null>(null);
+  const fittedRef = useRef<string>("");
+  const leafletRef = useRef<typeof import("leaflet") | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void import("leaflet").then((L) => {
+      if (cancelled || !host.current || mapRef.current) return;
+      leafletRef.current = L;
+      const map = L.map(host.current, { zoomControl: false, attributionControl: true }).setView([center.lat, center.lng], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap",
+      }).addTo(map);
+      L.control.zoom({ position: "bottomright" }).addTo(map);
+      layerRef.current = L.layerGroup().addTo(map);
+      mapRef.current = map;
+      draw();
+    });
+    return () => {
+      cancelled = true;
+      mapRef.current?.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function draw() {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    const layer = layerRef.current;
+    if (!L || !map || !layer) return;
+    layer.clearLayers();
+    if (radiusM) {
+      L.circle([center.lat, center.lng], {
+        radius: radiusM,
+        color: "#d92d3a",
+        weight: 2,
+        dashArray: "6 6",
+        fillColor: "#d92d3a",
+        fillOpacity: 0.06,
+      }).addTo(layer);
+    }
+    for (const m of markers) {
+      const icon = L.divIcon({
+        className: "",
+        html: `<div class="pin pin-${m.kind}" title="${m.label.replace(/"/g, "")}"><span></span></div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      L.marker([m.lat, m.lng], { icon, keyboard: false, title: m.label }).bindTooltip(m.label, { direction: "top", offset: [0, -12] }).addTo(layer);
+    }
+    const key = `${radiusM}-${markers.length}`;
+    if (fittedRef.current !== key) {
+      fittedRef.current = key;
+      const pts = markers.map((m) => [m.lat, m.lng] as [number, number]);
+      if (radiusM) {
+        const bounds = L.latLng(center.lat, center.lng).toBounds(radiusM * 2.2);
+        pts.push([bounds.getNorth(), bounds.getEast()], [bounds.getSouth(), bounds.getWest()]);
+      }
+      if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 16 });
+      else map.setView([center.lat, center.lng], 15);
+    }
+  }
+
+  useEffect(() => {
+    draw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markers, radiusM, center.lat, center.lng]);
+
+  return <div ref={host} className="map" style={{ height }} role="img" aria-label={label} />;
+}
