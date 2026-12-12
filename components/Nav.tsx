@@ -9,7 +9,7 @@ import { useConfig } from "@/lib/client/live";
 const LINKS = [
   { href: "/", label: "Help now", Icon: House },
   { href: "/nearby", label: "Nearby", Icon: MapPin },
-  { href: "/practice", label: "Practise", Icon: GraduationCap },
+  { href: "/academy", label: "Academy", Icon: GraduationCap },
   { href: "/responder", label: "Responder", Icon: Radio },
   { href: "/settings", label: "Settings", Icon: SlidersHorizontal },
 ];
@@ -57,12 +57,15 @@ export function Nav() {
   const path = usePathname();
   return (
     <nav className="tabbar" aria-label="Main">
-      {LINKS.map(({ href, label, Icon }) => (
-        <Link key={href} href={href} className={path === href ? "tab tab-on" : "tab"} aria-current={path === href ? "page" : undefined}>
+      {LINKS.map(({ href, label, Icon }) => {
+        const on = path === href || (href === "/academy" && path === "/practice");
+        return (
+        <Link key={href} href={href} className={on ? "tab tab-on" : "tab"} aria-current={on ? "page" : undefined}>
           <Icon aria-hidden strokeWidth={1.9} />
           {label}
         </Link>
-      ))}
+        );
+      })}
     </nav>
   );
 }

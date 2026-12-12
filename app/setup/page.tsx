@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  GraduationCap,
   Camera,
   Check,
   CheckCircle2,
@@ -378,10 +379,10 @@ export default function SetupPage() {
     }
   };
 
-  const finish = () => {
+  const finish = (to = "/") => {
     sessionStorage.removeItem(STEP_KEY);
     update({ onboarded: true });
-    router.replace("/");
+    router.replace(to);
   };
 
   const story = (STORY as readonly string[]).includes(screen);
@@ -735,12 +736,23 @@ export default function SetupPage() {
 
       <footer className="ob-foot">
         {screen === "done" ? (
-          <button className="btn btn-red" onClick={finish}>
-            <span className="btn-text">Go to FREX</span>
-            <span className="btn-ico" aria-hidden>
-              <ArrowRight />
-            </span>
-          </button>
+          <>
+            <button className="btn btn-red" onClick={() => finish()}>
+              <span className="btn-text">Go to FREX</span>
+              <span className="btn-ico" aria-hidden>
+                <ArrowRight />
+              </span>
+            </button>
+            <button className="btn btn-ghost" onClick={() => finish("/academy")}>
+              <span className="btn-text">
+                Start my first lesson
+                <small>FREX Academy: first aid in a few minutes a day</small>
+              </span>
+              <span className="btn-ico" aria-hidden>
+                <GraduationCap />
+              </span>
+            </button>
+          </>
         ) : (
           <button className={`btn ${screen === "welcome" ? "btn-red" : "btn-light"}`} onClick={onNext} aria-disabled={nextBlocked}>
             <span className="btn-text">

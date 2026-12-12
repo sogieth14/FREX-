@@ -18,6 +18,7 @@ import {
   User,
   Users,
   WifiOff,
+  GraduationCap,
 } from "lucide-react";
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { InstructionClip } from "@/components/InstructionClip";
@@ -28,6 +29,7 @@ import { isNativeApp, nativeLocate } from "@/lib/client/native";
 import { Page } from "@/components/Nav";
 import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
+import { UNIT_FOR_CONDITION } from "@/lib/academy/links";
 import { unlockAudio, vibrate } from "@/lib/client/voice";
 import type { Incident, Severity } from "@/lib/types";
 
@@ -402,6 +404,7 @@ export default function SosPage() {
     setStage("camera");
   };
 
+  const academyUnit = picked.map((id) => UNIT_FOR_CONDITION[id]).find(Boolean);
   const conditionText = answer?.condition ?? (picked.length ? picked.map((id) => CONDITIONS[id].label).join(", ") : undefined);
   const whoText = who === "me" ? "I need help myself." : who === "other" ? "I am with someone who is hurt." : "";
   const smsText = [whoText, conditionText].filter(Boolean).join(" ");
@@ -767,6 +770,14 @@ export default function SosPage() {
             )}
           </div>
           <p className="dim small">{answer && steps === answer.steps ? "Steps from the AI reading of your video. " : "Built-in steps, saved on this phone. "}Based on Red Cross, WHO and ILCOR first-aid guidance.</p>
+          <Link href={`/academy${academyUnit ? `?unit=${academyUnit}` : ""}`} className="ac-coach">
+            <GraduationCap aria-hidden size={26} />
+            <span>
+              <b>Learn this before you need it</b>
+              <small>A short FREX Academy lesson on what to do{academyUnit ? "" : " in an emergency"}. For after help has arrived.</small>
+            </span>
+            <ArrowRight aria-hidden />
+          </Link>
         </section>
       )}
       <Disclaimer />

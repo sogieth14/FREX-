@@ -15,7 +15,7 @@ export const dynamic = "force-static";
 
 const VERSION = `frex-${process.env.VERCEL_DEPLOYMENT_ID ?? ""}${Date.now().toString(36)}`;
 
-const PAGES = ["/", "/sos", "/setup", "/emergency", "/other", "/practice", "/settings", "/nearby", "/responder", "/voice"];
+const PAGES = ["/", "/sos", "/setup", "/emergency", "/other", "/practice", "/academy", "/settings", "/nearby", "/responder", "/voice"];
 const FILES = [
   "/manifest.webmanifest",
   "/icon.svg",
@@ -31,6 +31,7 @@ const VERSION = ${JSON.stringify(VERSION)};
 const SHELL = VERSION + "-shell";
 const RUNTIME = VERSION + "-runtime";
 const TILES = "frex-tiles";
+const VIDEOS = "frex-academy-videos";
 const PAGES = ${JSON.stringify(PAGES)};
 const FILES = ${JSON.stringify(FILES)};
 
@@ -55,7 +56,7 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== SHELL && key !== RUNTIME && key !== TILES) await caches.delete(key);
+    for (const key of await caches.keys()) if (key !== SHELL && key !== RUNTIME && key !== TILES && key !== VIDEOS) await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -64,7 +65,7 @@ self.addEventListener("message", (event) => {
   const data = event.data || {};
   if (data.type === "cache-urls" && Array.isArray(data.urls)) {
     event.waitUntil((async () => {
-      const cache = await caches.open(RUNTIME);
+      const cache = await caches.open(data.cache === "videos" ? VIDEOS : RUNTIME);
       let done = 0;
       for (const url of data.urls) {
         try { if (!(await cache.match(url))) await cache.add(url); } catch (e) {}
@@ -104,6 +105,34 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+
+  // Academy demo videos: saved on first play (kept across updates), with byte ranges served from the saved copy.
+  if (url.pathname.startsWith("/academy/videos/")) {
+    event.respondWith((async () => {
+      let full = await caches.match(url.pathname);
+      if (!full) {
+        try {
+          const res = await fetch(url.pathname);
+          if (!res.ok) return res;
+          await (await caches.open(VIDEOS)).put(url.pathname, res.clone());
+          full = res;
+        } catch (e) {
+          return new Response("", { status: 504 });
+        }
+      }
+      const range = request.headers.get("range");
+      if (!range) return full;
+      const buf = await full.arrayBuffer();
+      const parts = range.replace("bytes=", "").split("-");
+      const start = parts[0] ? Number(parts[0]) : 0;
+      const end = parts[1] ? Math.min(Number(parts[1]), buf.byteLength - 1) : buf.byteLength - 1;
+      return new Response(buf.slice(start, end + 1), {
+        status: 206,
+        headers: { "Content-Type": "video/mp4", "Content-Range": "bytes " + start + "-" + end + "/" + buf.byteLength, "Content-Length": String(end - start + 1), "Accept-Ranges": "bytes" },
+      });
+    })());
+    return;
+  }
 
   // Saved first: built files, icons, the native-language voice clips.
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/api/voice/") || url.pathname.startsWith("/voice/") || FILES.includes(url.pathname)) {
