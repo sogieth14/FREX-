@@ -1275,3 +1275,21 @@ button.sm-line, a.sm-line { cursor: pointer; }
 .nb-view button { min-height: 44px; border: 0; border-radius: var(--pill); background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
 .nb-view button.on { background: var(--surface-3); color: var(--text); }
 .nb-select { min-height: 48px; }
+/* Responder: an incoming alert takes the whole screen, like a phone call. */
+.incoming-full {
+  position: fixed; inset: 0; z-index: 60; margin: 0; border-radius: 0;
+  overflow-y: auto; display: flex; flex-direction: column; justify-content: center; gap: 0.9rem;
+  padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  background: radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 38%, var(--bg)) 0%, var(--bg) 70%);
+  animation: incoming-flash 1.25s ease-in-out infinite;
+}
+.incoming-full .label { color: var(--accent); font-size: 1rem; letter-spacing: 0.08em; }
+.incoming-full .btns-2 .btn { min-height: 4.25rem; font-size: 1.15rem; }
+.incoming-pulse {
+  align-self: center; width: 5.5rem; height: 5.5rem; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: incoming-pulse 1.25s ease-out infinite;
+}
+@keyframes incoming-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 2.5rem transparent; } }
+@keyframes incoming-flash { 0%, 100% { box-shadow: inset 0 0 0 4px var(--accent); } 50% { box-shadow: inset 0 0 0 10px var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .incoming-full, .incoming-pulse { animation: none; } }

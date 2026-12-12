@@ -7,8 +7,8 @@ import { Page } from "@/components/Nav";
 import { LAGOS_DEFAULT, distanceMeters, etaMinutes, formatDistance, offsetPoint } from "@/lib/geo";
 import { postJson, useConfig, useLive } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
-import { beep, speak, unlockAudio, useListener, vibrate } from "@/lib/client/voice";
-import { haptic } from "@/lib/client/haptics";
+import { beep, speak, unlockAudio, useListener } from "@/lib/client/voice";
+import { haptic, vibratePattern } from "@/lib/client/haptics";
 import type { Alert, Incident } from "@/lib/types";
 import { LINES } from "@/lib/voice-lines";
 
@@ -112,22 +112,71 @@ export default function ResponderPage() {
   const pending = rows.find((r) => r.alert.status === "pending" && r.incident && r.incident.status !== "resolved");
   const active = rows.find((r) => r.alert.status === "accepted" && r.incident && ["accepted", "searching"].includes(r.incident.status));
 
-  // Ring, vibrate, notify and speak on every new alert.
+  // Keep the screen awake while on call: a phone that sleeps stops getting alerts.
   useEffect(() => {
-    if (!pending || seen.current.has(pending.alert.id)) return;
-    seen.current.add(pending.alert.id);
-    vibrate([300, 150, 300, 150, 300]);
-    [0, 350, 700].forEach((d) => setTimeout(() => beep(990, 0.18, 0.5), d));
-    const text = `Emergency ${formatDistance(pending.alert.distanceM)} away. ${pending.incident?.condition ?? ""} Say accept, or decline.`;
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try {
-        new Notification("FREX emergency nearby", { body: text, tag: pending.alert.id, requireInteraction: true });
-      } catch {
-        /* some mobiles need the service worker; the page alert still shows */
+    if (!onCall) return;
+    type WL = { release: () => Promise<void> };
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<WL> } };
+    if (!nav.wakeLock) return;
+    let lock: WL | null = null;
+    let stopped = false;
+    const grab = () => {
+      if (document.visibilityState !== "visible") return;
+      nav.wakeLock!.request("screen").then((l) => (stopped ? void l.release() : (lock = l))).catch(() => {});
+    };
+    grab();
+    document.addEventListener("visibilitychange", grab);
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", grab);
+      void lock?.release().catch(() => {});
+    };
+  }, [onCall]);
+
+  // A new alert rings like an incoming call: ringtone and vibration repeat
+  // until it is accepted, declined or times out. Notify and speak once.
+  const pendingId = pending?.alert.id;
+  useEffect(() => {
+    if (!pending || !pendingId) return;
+    const first = !seen.current.has(pendingId);
+    seen.current.add(pendingId);
+    let stop = false;
+    let quiet = false; // while the voice line plays
+    const ring = () => {
+      if (stop) return;
+      vibratePattern([600, 300, 600], true);
+      if (!quiet) {
+        // Two short bursts of a two-tone trill, like a phone ringing.
+        for (let i = 0; i < 8; i++) setTimeout(() => !stop && beep(i % 2 ? 640 : 800, 0.07, 0.6), i * 80);
+        for (let i = 0; i < 8; i++) setTimeout(() => !stop && beep(i % 2 ? 640 : 800, 0.07, 0.6), 900 + i * 80);
+      }
+    };
+    ring();
+    const t = setInterval(ring, 2500);
+    if (first) {
+      const text = `Emergency ${formatDistance(pending.alert.distanceM)} away. ${pending.incident?.condition ?? ""} Say accept, or decline.`;
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try {
+          new Notification("FREX emergency nearby", { body: text, tag: pendingId, requireInteraction: true });
+        } catch {
+          /* some mobiles need the service worker; the page alert still shows */
+        }
+      }
+      if (prefs.voice) {
+        setTimeout(() => {
+          if (stop) return;
+          quiet = true;
+          void speak(LINES.responderAlert, prefs.speechRate).finally(() => (quiet = false));
+        }, 2200);
       }
     }
-    if (prefs.voice) void speak(LINES.responderAlert, prefs.speechRate);
-  }, [pending, prefs.voice, prefs.speechRate]);
+    return () => {
+      stop = true;
+      clearInterval(t);
+      vibratePattern(0, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingId]);
 
   const act = async (row: Row, action: "accept" | "decline" | "cancel" | "arrived") => {
     if (!me.id || !me.token) return;
@@ -269,7 +318,8 @@ export default function ResponderPage() {
           </section>
 
           {shown && scene ? (
-            <section className={`panel ${active ? "incoming-active" : "incoming-ring"}`} aria-live="assertive">
+            <section className={`panel ${active ? "incoming-active" : "incoming-ring incoming-full"}`} aria-live="assertive">
+              {!active && <span className="incoming-pulse" aria-hidden />}
               <p className="label">{active ? "You accepted" : "Emergency nearby"}</p>
               <h1 className="step-title">{scene.condition}</h1>
               <p className="big-num">

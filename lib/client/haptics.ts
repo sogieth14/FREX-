@@ -47,8 +47,8 @@ export function hapticsEnabled() {
 }
 
 /** Play a raw pattern (ms on/off). Prefer haptic(kind). */
-export function vibratePattern(pattern: number | number[]) {
-  if (typeof window === "undefined" || !hapticsEnabled()) return;
+export function vibratePattern(pattern: number | number[], force = false) {
+  if (typeof window === "undefined" || (!force && !hapticsEnabled())) return;
   const arr = Array.isArray(pattern) ? pattern : [pattern];
   if (isNativeApp() && !nativeBroken) {
     const cap = (window as unknown as { Capacitor?: { Plugins?: Record<string, Record<string, (o: unknown) => Promise<unknown>> | undefined> } }).Capacitor;
