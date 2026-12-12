@@ -8,6 +8,7 @@ import {
   Camera,
   Check,
   CirclePlus,
+  HeartPulse,
   ListChecks,
   MessageSquareText,
   RotateCcw,
@@ -27,7 +28,7 @@ import { isNativeApp, nativeLocate } from "@/lib/client/native";
 import { Page } from "@/components/Nav";
 import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
-import { vibrate } from "@/lib/client/voice";
+import { unlockAudio, vibrate } from "@/lib/client/voice";
 import type { Incident, Severity } from "@/lib/types";
 
 const MAX_SECONDS = 8;
@@ -513,6 +514,15 @@ export default function SosPage() {
       {stage === "camera" && (
         <section className="stack enter">
           <h1 className="sos-head">Film the scene</h1>
+          <Link href="/emergency" className="btn btn-red btn-sm" onClick={() => unlockAudio()}>
+            <span className="btn-text">
+              Not breathing or not waking up?
+              <small>Skip filming. Start CPR guidance now.</small>
+            </span>
+            <span className="btn-ico" aria-hidden>
+              <HeartPulse />
+            </span>
+          </Link>
           <p className="lead">Up to {MAX_SECONDS} seconds, with sound. Shaky is fine. Show the person and any injury, and say what happened.</p>
           {!cameraError ? (
             <div className={`cam ${recording ? "cam-rec" : ""}`}>

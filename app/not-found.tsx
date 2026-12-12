@@ -9,8 +9,8 @@ export default function NotFound() {
         <h1 className="display">This page is not here.</h1>
         <p className="lead">The link may be old. If someone needs help right now, start the guide or call 767.</p>
         <div className="btns">
-          <Link href="/emergency" className="btn btn-red">
-            <span className="btn-text">Someone collapsed</span>
+          <Link href="/sos" className="btn btn-red">
+            <span className="btn-text">SOS</span>
             <span className="btn-ico" aria-hidden>
               <Siren />
             </span>
