@@ -21,12 +21,14 @@ import {
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { InstructionClip } from "@/components/InstructionClip";
 import { AutoSos, DEMO_PREFIX } from "@/components/AutoSos";
+import { DispatchPanel } from "@/components/DispatchPanel";
+import { getLocation, postJson } from "@/lib/client/live";
 import { isNativeApp, nativeLocate } from "@/lib/client/native";
 import { Page } from "@/components/Nav";
 import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
 import { vibrate } from "@/lib/client/voice";
-import type { Severity } from "@/lib/types";
+import type { Incident, Severity } from "@/lib/types";
 
 const MAX_SECONDS = 8;
 const MAX_CLIPS = 3;
@@ -108,7 +110,7 @@ async function shrinkImage(file: Blob): Promise<Blob> {
 }
 
 export default function SosPage() {
-  const { prefs } = usePrefs();
+  const { prefs, ready: prefsReady } = usePrefs();
   const [stage, setStage] = useState<Stage>("who");
   const [who, setWho] = useState<Who | null>(null);
   const [left, setLeft] = useState(ASK_SECONDS);
@@ -151,11 +153,66 @@ export default function SosPage() {
     };
   }, []);
 
+  // --- Nearby FREX responders: alerted the moment SOS opens, then kept up to date. ---
+  const [incidentId, setIncidentId] = useState<string | null>(null);
+  const [alertNote, setAlertNote] = useState("");
+  const incidentRef = useRef<string | null>(null);
+  const pendingRef = useRef<{ condition?: string; severity?: Severity } | null>(null);
+  const raisedRef = useRef(false);
+
+  const tell = useCallback((patch: { condition?: string; severity?: Severity }) => {
+    const id = incidentRef.current;
+    if (!id) {
+      pendingRef.current = { ...pendingRef.current, ...patch };
+      return;
+    }
+    void postJson(`/api/incidents/${id}`, { action: "update", ...patch }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!prefsReady || raisedRef.current) return;
+    raisedRef.current = true;
+    if (!navigator.onLine) {
+      setAlertNote("No data, so nearby FREX responders couldn\u2019t be alerted. The call and texts still work.");
+      return;
+    }
+    (async () => {
+      const gps = await nativeLocate(6000);
+      const fix = gps ? { ...gps, approximate: false } : await getLocation(6000);
+      try {
+        const { incident } = await postJson<{ incident: Incident }>("/api/incidents", {
+          lat: fix.lat,
+          lng: fix.lng,
+          accuracy: fix.accuracy,
+          reporterName: prefs.name || undefined,
+          severity: "Critical",
+          condition: `${prefs.demoMode ? "[DEMO] " : ""}SOS pressed in FREX. Details follow from the scene.`,
+          simulate: prefs.simulateResponders,
+        });
+        incidentRef.current = incident.id;
+        setIncidentId(incident.id);
+        if (fix.approximate) setAlertNote("Location not available, so responders were given an approximate one. Tell them your address.");
+        if (pendingRef.current) {
+          tell(pendingRef.current);
+          pendingRef.current = null;
+        }
+      } catch {
+        setAlertNote("Couldn\u2019t alert nearby FREX responders. The call and texts still work.");
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefsReady]);
+
   const choose = useCallback((w: Who) => {
     setWho(w);
+    tell({
+      condition:
+        (prefs.demoMode ? "[DEMO] " : "") +
+        (w === "me" ? "The person who pressed SOS needs help themselves." : "A bystander pressed SOS for someone who is hurt and is filming the scene."),
+    });
     setStage(w === "me" ? "me" : "camera");
     vibrate(80);
-  }, []);
+  }, [tell, prefs.demoMode]);
 
   // "Who needs help?" for 10 seconds. No answer means the user needs help.
   useEffect(() => {
@@ -248,6 +305,7 @@ export default function SosPage() {
         }
         const ai = data as AiAnswer;
         setAnswer(ai);
+        if (ai.clarity !== "retake") tell({ condition: `${prefs.demoMode ? "[DEMO] " : ""}From the video: ${ai.condition}`.slice(0, 300), severity: ai.severity });
         vibrate([120, 60, 120]);
         if (ai.clarity === "retake") {
           setStage("retake");
@@ -264,7 +322,7 @@ export default function SosPage() {
         clearTimeout(timer);
       }
     },
-    [position],
+    [position, tell, prefs.demoMode],
   );
 
   const addShots = useCallback(
@@ -333,6 +391,7 @@ export default function SosPage() {
   const showPicked = () => {
     const all = [...picked, ...found];
     setPicked(all);
+    if (all.length) tell({ condition: `${prefs.demoMode ? "[DEMO] " : ""}At the scene: ${all.map((id) => CONDITIONS[id].label).join(", ")}.` });
     setSteps(planFor(all));
     setCurrent(0);
     setStage("steps");
@@ -408,6 +467,13 @@ export default function SosPage() {
       </section>
       )}
 
+      {stage !== "who" && (incidentId || alertNote) && (
+        <section className="stack sos-dispatch">
+          {alertNote && <p className="mute small">{alertNote}</p>}
+          {incidentId && <DispatchPanel incidentId={incidentId} initiallyOpen={false} />}
+        </section>
+      )}
+
       {stage === "me" && (
         <section className="stack enter">
           <h1 className="sos-head">Help is coming</h1>
@@ -417,7 +483,7 @@ export default function SosPage() {
               : prefs.contacts.length
                 ? "Tap \u201cText my contacts\u201d above to send them your location."
                 : "Call 767 or 112 above."}{" "}
-            Stay where you are if it&rsquo;s safe, and keep your phone with you.
+            {incidentId ? " Nearby FREX responders have been alerted; see who is coming above." : ""} Stay where you are if it&rsquo;s safe, and keep your phone with you.
           </p>
           <button className="btn btn-light" onClick={() => { setFallbackReason("Tap what is wrong with you."); setStage("picker"); }}>
             <span className="btn-text">

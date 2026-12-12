@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { advance, closeIncident, incidentView } from "@/lib/server/dispatch";
+import { advance, closeIncident, incidentView, updateIncident } from "@/lib/server/dispatch";
 import { store, withLock } from "@/lib/server/runtime";
 import { json } from "@/lib/server/services";
 
@@ -12,7 +12,11 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   return view ? json(view) : json({ error: "Not found" }, 404);
 }
 
-const Body = z.object({ action: z.enum(["tick", "resolve", "cancel"]) });
+const Body = z.object({
+  action: z.enum(["tick", "resolve", "cancel", "update"]),
+  condition: z.string().trim().min(1).max(300).optional(),
+  severity: z.enum(["Low", "Moderate", "High", "Critical"]).optional(),
+});
 
 /**
  * tick: move the incident forward (timeouts, simulated answers, refills).
@@ -26,7 +30,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
   const result = await withLock(params.id, () =>
     parsed.data.action === "tick"
       ? advance(s, params.id)
-      : closeIncident(s, params.id, parsed.data.action === "resolve" ? "resolved" : "cancelled"),
+      : parsed.data.action === "update"
+        ? updateIncident(s, params.id, { condition: parsed.data.condition, severity: parsed.data.severity })
+        : closeIncident(s, params.id, parsed.data.action === "resolve" ? "resolved" : "cancelled"),
   );
   if (!result) return json({ error: "Not found" }, 404);
   return json(await incidentView(s, params.id));
