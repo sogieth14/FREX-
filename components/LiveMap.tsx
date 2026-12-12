@@ -7,12 +7,12 @@ export interface MapMarker {
   id: string;
   lat: number;
   lng: number;
-  kind: "incident" | "accepted" | "pending" | "declined" | "idle" | "me";
+  kind: "incident" | "accepted" | "pending" | "declined" | "idle" | "me" | "place";
   label: string;
 }
 
 /**
- * OpenStreetMap data with CARTO dark tiles via Leaflet (no key needed). Shows the scene, the current
+ * OpenStreetMap tiles via Leaflet (no key needed), darkened to fit the app. Shows the scene, the current
  * search radius, and responders coloured by alert status.
  */
 export function LiveMap({
@@ -40,10 +40,12 @@ export function LiveMap({
       if (cancelled || !host.current || mapRef.current) return;
       leafletRef.current = L;
       const map = L.map(host.current, { zoomControl: false, attributionControl: true }).setView([center.lat, center.lng], 15);
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      // Standard OpenStreetMap tiles (no key), darkened in CSS to match the app.
+      // CARTO's dark tiles now need an API key.
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        subdomains: "abcd",
-        attribution: "© OpenStreetMap © CARTO",
+        className: "frex-tiles",
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(map);
       L.control.zoom({ position: "bottomright" }).addTo(map);
       layerRef.current = L.layerGroup().addTo(map);

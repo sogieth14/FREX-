@@ -1,0 +1,11 @@
+# Never upload keys or local-only files to Vercel
+.env
+.env.*
+!.env.example
+node_modules
+.next
+voice-samples
+voice-clips
+launch-clips
+public/voice/launch-*
+*.log

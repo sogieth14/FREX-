@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { pickNearestHelp, type Facility } from "@/lib/facilities";
+import { classify, parseElements } from "@/lib/server/nearby";
+
+const place = (name: string, kind: Facility["kind"], distanceM: number): Facility => ({ id: name, name, kind, distanceM, lat: 6.5, lng: 3.37 });
+
+describe("nearby help", () => {
+  it("skips specialist hospitals when picking where to go", () => {
+    const best = pickNearestHelp([
+      place("Federal Psychiatric Hospital Yaba", "hospital", 233),
+      place("HealthPlus Pharmacy", "pharmacy", 492),
+      place("Randle General Hospital", "hospital", 1512),
+    ]);
+    expect(best?.name).toBe("Randle General Hospital");
+  });
+
+  it("prefers a hospital unless a clinic is much closer", () => {
+    expect(pickNearestHelp([place("Clinic A", "clinic", 900), place("General Hospital", "hospital", 1200)])?.name).toBe("General Hospital");
+    expect(pickNearestHelp([place("Clinic A", "clinic", 200), place("General Hospital", "hospital", 3000)])?.name).toBe("Clinic A");
+  });
+
+  it("classifies OpenStreetMap tags and drops duplicates and far places", () => {
+    expect(classify({ amenity: "fire_station" })).toBe("fire");
+    expect(classify({ emergency: "ambulance_station" })).toBe("ambulance");
+    expect(classify({ shop: "bakery" })).toBeNull();
+    const center = { lat: 6.5095, lng: 3.3711 };
+    const list = parseElements(
+      [
+        { type: "node", id: 1, lat: 6.51, lon: 3.372, tags: { amenity: "hospital", name: "LUTH" } },
+        { type: "way", id: 2, center: { lat: 6.5101, lon: 3.3721 }, tags: { amenity: "hospital", name: "LUTH" } },
+        { type: "node", id: 3, lat: 7.5, lon: 3.37, tags: { amenity: "hospital", name: "Far away" } },
+      ],
+      center,
+      3000,
+    );
+    expect(list.map((f) => f.name)).toEqual(["LUTH"]);
+  });
+});

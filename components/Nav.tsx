@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { GraduationCap, House, Radio, SlidersHorizontal } from "lucide-react";
+import { GraduationCap, House, MapPin, Radio, SlidersHorizontal } from "lucide-react";
 import { useConfig } from "@/lib/client/live";
 
 const LINKS = [
   { href: "/", label: "Help now", Icon: House },
+  { href: "/nearby", label: "Nearby", Icon: MapPin },
   { href: "/practice", label: "Practise", Icon: GraduationCap },
   { href: "/responder", label: "Responder", Icon: Radio },
   { href: "/settings", label: "Settings", Icon: SlidersHorizontal },

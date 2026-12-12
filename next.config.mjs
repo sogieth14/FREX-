@@ -4,7 +4,15 @@ const lowMemory = process.env.NEXT_LOW_MEM === "1";
 const nextConfig = {
   reactStrictMode: true,
   // NEXT_LOW_MEM=1 keeps dev/build usable on laptops with little free RAM.
-  ...(lowMemory ? { experimental: { cpus: 1, workerThreads: false } } : {}),
+  experimental: {
+    // The voice routes read public/voice from disk; on Vercel the functions
+    // only see those files if they are bundled in.
+    outputFileTracingIncludes: {
+      "/api/voice": ["./public/voice/**/*"],
+      "/api/voice/[file]": ["./public/voice/**/*"],
+    },
+    ...(lowMemory ? { cpus: 1, workerThreads: false } : {}),
+  },
   webpack: (config) => {
     if (lowMemory) config.cache = false;
     return config;

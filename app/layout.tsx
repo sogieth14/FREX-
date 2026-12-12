@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description:
     "FREX talks an untrained bystander through a collapse step by step, gets 767 / 112 called, alerts the nearest trained volunteers, and lets anyone practise first.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/app-icon.svg" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
