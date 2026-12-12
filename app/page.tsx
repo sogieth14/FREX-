@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, Bandage, GraduationCap, HeartPulse, Mic, PhoneCall, Radio, Siren, WifiOff } from "lucide-react";
+import { ArrowUpRight, Bandage, Camera, GraduationCap, HeartPulse, Mic, Radio, Siren } from "lucide-react";
+import { InstallPanel } from "@/components/InstallPanel";
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { FrexLogo, Page } from "@/components/Nav";
 import { usePrefs } from "@/lib/client/prefs";
@@ -48,7 +49,18 @@ export default function Home() {
           </button>
         </div>
 
+        <Link href="/sos" className="btn btn-red sos-film" onClick={() => unlockAudio()}>
+          <span className="btn-text">
+            SOS: accident or injury
+            <small>Film the scene. FREX shows you what to do, step by step, in words and pictures.</small>
+          </span>
+          <span className="btn-ico" aria-hidden>
+            <Camera />
+          </span>
+        </Link>
+
         <CallButtons />
+        <InstallPanel compact />
       </section>
 
       <section className="rows" aria-label="More">

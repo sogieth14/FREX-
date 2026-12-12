@@ -1,0 +1,571 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Check,
+  CirclePlus,
+  ListChecks,
+  MessageSquareText,
+  RotateCcw,
+  ScanEye,
+  TriangleAlert,
+  Upload,
+  WifiOff,
+} from "lucide-react";
+import { CallButtons, Disclaimer } from "@/components/CallButtons";
+import { InstructionClip } from "@/components/InstructionClip";
+import { Page } from "@/components/Nav";
+import { CONDITIONS, CONDITION_IDS, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
+import { usePrefs } from "@/lib/client/prefs";
+import { vibrate } from "@/lib/client/voice";
+import type { Severity } from "@/lib/types";
+
+const MAX_SECONDS = 8;
+const MAX_CLIPS = 3;
+const BUDGET = 3.8 * 1024 * 1024;
+
+type Stage = "camera" | "analysing" | "retake" | "picker" | "steps";
+
+interface Shot {
+  blob: Blob;
+  /** Frames are sent instead of a video that is too big. */
+  name: string;
+}
+
+interface AiAnswer {
+  source: "ai";
+  clarity: "clear" | "retake" | "add_more";
+  clarityReason?: string;
+  severity: Severity;
+  condition: string;
+  callEmergency: boolean;
+  hazards: string[];
+  steps: AidStep[];
+  warnings: string[];
+}
+
+function pickMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  for (const t of ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp8", "video/webm"]) {
+    if (MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return "";
+}
+
+/** Big phone videos are too large to send: take 4 still frames instead. */
+async function framesFrom(file: Blob): Promise<Blob[]> {
+  const url = URL.createObjectURL(file);
+  try {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.src = url;
+    await new Promise<void>((ok, fail) => {
+      video.onloadedmetadata = () => ok();
+      video.onerror = () => fail(new Error("unreadable"));
+    });
+    const duration = Number.isFinite(video.duration) ? video.duration : 4;
+    const scale = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const out: Blob[] = [];
+    for (const f of [0.15, 0.4, 0.65, 0.9]) {
+      video.currentTime = duration * f;
+      await new Promise<void>((ok) => (video.onseeked = () => ok()));
+      canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.72));
+      if (blob) out.push(blob);
+    }
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function shrinkImage(file: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return (await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.75))) ?? file;
+}
+
+export default function SosPage() {
+  const { prefs } = usePrefs();
+  const [stage, setStage] = useState<Stage>("camera");
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const [cameraError, setCameraError] = useState("");
+  const [answer, setAnswer] = useState<AiAnswer | null>(null);
+  const [fallbackReason, setFallbackReason] = useState("");
+  const [picked, setPicked] = useState<ConditionId[]>([]);
+  const [steps, setSteps] = useState<AidStep[]>([]);
+  const [current, setCurrent] = useState(0);
+  const [attempt, setAttempt] = useState(1);
+  const [position, setPosition] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
+  const [online, setOnline] = useState(true);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Location for the SOS text, right away.
+  useEffect(() => {
+    setOnline(navigator.onLine);
+    const on = () => setOnline(navigator.onLine);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    navigator.geolocation?.getCurrentPosition(
+      (p) => setPosition({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => {},
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+    };
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+
+  // The camera opens as soon as SOS is pressed.
+  useEffect(() => {
+    if (stage !== "camera") return;
+    let cancelled = false;
+    (async () => {
+      if (!navigator.mediaDevices?.getUserMedia || !pickMime()) {
+        setCameraError("This phone can't film inside FREX. Use the phone camera below, or choose what you see.");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } },
+          audio: false,
+        });
+        if (cancelled) return stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
+        }
+        setCameraError("");
+      } catch {
+        setCameraError("Camera is blocked. Allow it, use the phone camera below, or choose what you see.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stopCamera();
+    };
+  }, [stage, stopCamera]);
+
+  useEffect(() => stopCamera, [stopCamera]);
+
+  const sizeOf = (list: Shot[]) => list.reduce((n, s) => n + s.blob.size, 0);
+
+  const analyse = useCallback(
+    async (list: Shot[], tries: number) => {
+      if (!navigator.onLine) {
+        setFallbackReason("No connection, so choose what you see. Your steps are saved on this phone.");
+        setStage("picker");
+        return;
+      }
+      setStage("analysing");
+      const form = new FormData();
+      list.forEach((s) => form.append("media", s.blob, s.name));
+      form.append("attempt", String(tries));
+      if (position) {
+        form.append("lat", String(position.lat));
+        form.append("lng", String(position.lng));
+      }
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const timer = setTimeout(() => controller.abort(), 45_000);
+      try {
+        const res = await fetch("/api/sos", { method: "POST", body: form, signal: controller.signal });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.source !== "ai") {
+          setFallbackReason(data.reason ?? data.error ?? "FREX couldn't read the video, so choose what you see.");
+          setStage("picker");
+          return;
+        }
+        const ai = data as AiAnswer;
+        setAnswer(ai);
+        vibrate([120, 60, 120]);
+        if (ai.clarity === "retake") {
+          setStage("retake");
+        } else {
+          setSteps(ai.steps);
+          setCurrent(0);
+          setStage("steps");
+        }
+      } catch {
+        if (controller.signal.aborted && abortRef.current !== controller) return;
+        setFallbackReason("No answer in time, so choose what you see.");
+        setStage("picker");
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    [position],
+  );
+
+  const addShots = useCallback(
+    (more: Shot[]) => {
+      const list = [...shots, ...more];
+      setShots(list);
+      const tries = attempt;
+      setAttempt(tries + 1);
+      void analyse(list, tries);
+    },
+    [shots, attempt, analyse],
+  );
+
+  const record = () => {
+    const stream = streamRef.current;
+    if (!stream || recording) return;
+    const mimeType = pickMime();
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 450_000 });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.onstop = () => {
+      setRecording(false);
+      const type = mimeType.split(";")[0];
+      const blob = new Blob(chunks, { type });
+      if (blob.size < 2000) return;
+      stopCamera();
+      addShots([{ blob, name: `scene-${shots.length + 1}.${type.includes("mp4") ? "mp4" : "webm"}` }]);
+    };
+    recorderRef.current = recorder;
+    recorder.start(500);
+    setRecording(true);
+    setSeconds(0);
+    vibrate(60);
+  };
+
+  useEffect(() => {
+    if (!recording) return;
+    const t = setInterval(() => {
+      setSeconds((s) => {
+        if (s + 1 >= MAX_SECONDS) recorderRef.current?.state === "recording" && recorderRef.current.stop();
+        return s + 1;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [recording]);
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    stopCamera();
+    setStage("analysing");
+    try {
+      let more: Shot[];
+      const room = BUDGET - sizeOf(shots);
+      if (file.type.startsWith("image/")) more = [{ blob: await shrinkImage(file), name: "scene.jpg" }];
+      else if (file.size <= Math.min(room, 3.5 * 1024 * 1024) && /^video\/(mp4|webm|quicktime|3gpp)/.test(file.type)) more = [{ blob: file, name: file.name }];
+      else more = (await framesFrom(file)).map((blob, i) => ({ blob, name: `frame-${i + 1}.jpg` }));
+      addShots(more);
+    } catch {
+      setFallbackReason("FREX couldn't open that video, so choose what you see.");
+      setStage("picker");
+    }
+  };
+
+  const showPicked = () => {
+    setSteps(planFor(picked));
+    setCurrent(0);
+    setStage("steps");
+  };
+
+  const restartCamera = () => {
+    setStage("camera");
+  };
+
+  const conditionText = answer?.condition ?? (picked.length ? picked.map((id) => CONDITIONS[id].label).join(", ") : undefined);
+  const sms = prefs.contacts.length
+    ? smsLink(
+        prefs.contacts.map((c) => c.phone),
+        sosMessage({ name: prefs.name, condition: conditionText, lat: position?.lat, lng: position?.lng, accuracy: position?.accuracy }),
+      )
+    : null;
+  const canAdd = shots.length < MAX_CLIPS && sizeOf(shots) < BUDGET - 600_000;
+  const step = steps[current];
+
+  return (
+    <Page title="SOS">
+      <section className="sos-top">
+        <CallButtons compact />
+        {sms ? (
+          <a className="btn btn-dark btn-sm sos-sms" href={sms}>
+            <span className="btn-text">
+              Text my {prefs.contacts.length === 1 ? prefs.contacts[0].name || "contact" : `${prefs.contacts.length} contacts`}
+              <small>{position ? "Your location is in the message" : "Works with no data"}</small>
+            </span>
+            <span className="btn-ico" aria-hidden>
+              <MessageSquareText />
+            </span>
+          </a>
+        ) : (
+          <Link className="sos-sms-add small" href="/settings#contacts">
+            Add emergency contacts to text them an SOS in one tap
+          </Link>
+        )}
+      </section>
+
+      {!online && stage !== "steps" && (
+        <p className="note note-plain">
+          <WifiOff aria-hidden />
+          No connection. Calls and texts still work, and FREX&rsquo;s steps are saved on this phone.
+        </p>
+      )}
+
+      {stage === "camera" && (
+        <section className="stack enter">
+          <h1 className="sos-head">Film the scene</h1>
+          <p className="lead">Up to {MAX_SECONDS} seconds. Shaky is fine. Show the person and any injury.</p>
+          {!cameraError ? (
+            <div className={`cam ${recording ? "cam-rec" : ""}`}>
+              <video ref={videoRef} playsInline muted autoPlay aria-label="Camera preview" />
+              {recording && (
+                <span className="cam-timer" aria-live="polite">
+                  <i aria-hidden /> {MAX_SECONDS - seconds}s
+                </span>
+              )}
+              <button className="cam-shutter" onClick={() => (recording ? recorderRef.current?.stop() : record())} aria-label={recording ? "Stop recording" : "Start recording"}>
+                <span />
+              </button>
+            </div>
+          ) : (
+            <p className="note note-red">
+              <TriangleAlert aria-hidden />
+              {cameraError}
+            </p>
+          )}
+          <input ref={fileRef} type="file" accept="video/*,image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+          <div className="sos-alt">
+            <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>
+              <span className="btn-text">Use the phone camera</span>
+              <span className="btn-ico" aria-hidden>
+                <Upload />
+              </span>
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                stopCamera();
+                setFallbackReason("");
+                setStage("picker");
+              }}
+            >
+              <span className="btn-text">Skip, choose what I see</span>
+              <span className="btn-ico" aria-hidden>
+                <ListChecks />
+              </span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {stage === "analysing" && (
+        <section className="stack enter sos-analysing" aria-live="polite">
+          <span className="scan" aria-hidden>
+            <ScanEye />
+          </span>
+          <h1 className="sos-head">Reading the scene</h1>
+          <p className="lead">Usually a few seconds. Make sure 767 or 112 is being called.</p>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              abortRef.current?.abort();
+              abortRef.current = null;
+              setFallbackReason("");
+              setStage("picker");
+            }}
+          >
+            <span className="btn-text">Don&rsquo;t wait, choose what I see</span>
+            <span className="btn-ico" aria-hidden>
+              <ListChecks />
+            </span>
+          </button>
+        </section>
+      )}
+
+      {stage === "retake" && answer && (
+        <section className="stack enter">
+          <h1 className="sos-head">Film it again</h1>
+          <p className="note note-red">
+            <Camera aria-hidden />
+            {answer.clarityReason ?? "FREX couldn't see the person or the injury."}
+          </p>
+          <button className="btn btn-red" onClick={() => { setShots([]); restartCamera(); }}>
+            <span className="btn-text">Retake the video</span>
+            <span className="btn-ico" aria-hidden>
+              <RotateCcw />
+            </span>
+          </button>
+          <button className="btn btn-ghost" onClick={() => { setFallbackReason(""); setStage("picker"); }}>
+            <span className="btn-text">Choose what I see instead</span>
+            <span className="btn-ico" aria-hidden>
+              <ListChecks />
+            </span>
+          </button>
+        </section>
+      )}
+
+      {stage === "picker" && (
+        <section className="stack enter">
+          <h1 className="sos-head">What do you see?</h1>
+          {fallbackReason ? <p className="mute">{fallbackReason}</p> : <p className="mute">Tap everything that applies.</p>}
+          <div className="pick-grid">
+            {CONDITION_IDS.map((id) => {
+              const c = CONDITIONS[id];
+              const on = picked.includes(id);
+              return (
+                <button
+                  key={id}
+                  className={`pick ${on ? "pick-on" : ""}`}
+                  aria-pressed={on}
+                  onClick={() => setPicked((p) => (on ? p.filter((x) => x !== id) : [...p, id]))}
+                >
+                  <InstructionClip id={c.steps.find((s) => s.clip !== "safety" && s.clip !== "call")?.clip ?? "stay"} compact autoplay={on} />
+                  <strong>{c.label}</strong>
+                  <small>{c.hint}</small>
+                  {on && (
+                    <span className="pick-tick" aria-hidden>
+                      <Check />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <button className="btn btn-red" onClick={showPicked}>
+            <span className="btn-text">{picked.length ? "Show me what to do" : "Not sure, show general steps"}</span>
+            <span className="btn-ico" aria-hidden>
+              <ArrowRight />
+            </span>
+          </button>
+        </section>
+      )}
+
+      {stage === "steps" && step && (
+        <section className="stack enter">
+          {answer && steps === answer.steps ? (
+            <div className={`sos-read sev-${answer.severity.toLowerCase()}`}>
+              <span className="sev">{answer.severity}</span>
+              <p>{answer.condition}</p>
+            </div>
+          ) : (
+            conditionText && (
+              <div className="sos-read">
+                <span className="sev">On this phone</span>
+                <p>{conditionText}</p>
+              </div>
+            )
+          )}
+          {answer?.hazards.length ? (
+            <p className="note note-red">
+              <TriangleAlert aria-hidden />
+              Danger: {answer.hazards.join(". ")}
+            </p>
+          ) : null}
+          {answer && answer.clarity === "add_more" && steps === answer.steps && canAdd && (
+            <div className="note note-plain add-more">
+              <CirclePlus aria-hidden />
+              <span className="grow">{answer.clarityReason ?? "Another angle would help FREX."}</span>
+              <button className="btn btn-dark btn-sm" onClick={restartCamera}>
+                <span className="btn-text">Add a video</span>
+              </button>
+            </div>
+          )}
+
+          <article className="step-card" aria-live="polite">
+            <span className="step-count">
+              Step {current + 1} of {steps.length}
+            </span>
+            <h1 className="step-text">{step.text}</h1>
+            {step.detail && <p className="step-detail">{step.detail}</p>}
+            <InstructionClip id={step.clip} />
+          </article>
+
+          <div className="step-nav">
+            <button className="btn btn-ghost" onClick={() => setCurrent((c) => Math.max(0, c - 1))} disabled={current === 0} aria-label="Previous step">
+              <span className="btn-ico" aria-hidden>
+                <ArrowLeft />
+              </span>
+            </button>
+            {current < steps.length - 1 ? (
+              <button className="btn btn-red" onClick={() => { setCurrent((c) => c + 1); vibrate(40); }}>
+                <span className="btn-text">Done, next step</span>
+                <span className="btn-ico" aria-hidden>
+                  <ArrowRight />
+                </span>
+              </button>
+            ) : (
+              <button className="btn btn-light" onClick={() => setCurrent(0)}>
+                <span className="btn-text">Back to step 1</span>
+                <span className="btn-ico" aria-hidden>
+                  <RotateCcw />
+                </span>
+              </button>
+            )}
+          </div>
+
+          <ol className="step-list" aria-label="All steps">
+            {steps.map((s, i) => (
+              <li key={i} className={i === current ? "on" : i < current ? "done" : ""}>
+                <button onClick={() => setCurrent(i)}>
+                  <span className="n">{i < current ? <Check aria-hidden /> : i + 1}</span>
+                  {s.text}
+                </button>
+              </li>
+            ))}
+          </ol>
+
+          {answer?.warnings.length && steps === answer.steps ? (
+            <div className="panel">
+              <h2 className="section-title">Do not</h2>
+              <ul className="dont">
+                {answer.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          <div className="sos-alt">
+            <button className="btn btn-ghost btn-sm" onClick={() => setStage("picker")}>
+              <span className="btn-text">Change what I see</span>
+              <span className="btn-ico" aria-hidden>
+                <ListChecks />
+              </span>
+            </button>
+            {canAdd && (
+              <button className="btn btn-ghost btn-sm" onClick={restartCamera}>
+                <span className="btn-text">Film again</span>
+                <span className="btn-ico" aria-hidden>
+                  <Camera />
+                </span>
+              </button>
+            )}
+          </div>
+          <p className="dim small">{answer && steps === answer.steps ? "Steps from the AI reading of your video. " : "Built-in steps, saved on this phone. "}Based on Red Cross, WHO and ILCOR first-aid guidance.</p>
+        </section>
+      )}
+      <Disclaimer />
+    </Page>
+  );
+}

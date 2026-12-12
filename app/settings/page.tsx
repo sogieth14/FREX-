@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Brain, Eye, Lock, MapPin, Mic2, Plus, ShieldCheck, Trash2, TriangleAlert, Volume2 } from "lucide-react";
 import { Disclaimer } from "@/components/CallButtons";
 import { Page } from "@/components/Nav";
+import { InstallPanel } from "@/components/InstallPanel";
 import { useConfig } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { LINES } from "@/lib/voice-lines";
@@ -38,6 +39,7 @@ export default function SettingsPage() {
 
   return (
     <Page title="Settings">
+      <InstallPanel />
       <section className="panel">
         <span className="label">Voice</span>
         <Toggle label="Speak every step aloud" checked={prefs.voice} onChange={(v) => update({ voice: v })} />
@@ -105,7 +107,7 @@ export default function SettingsPage() {
         <Toggle label="High contrast" checked={prefs.highContrast} onChange={(v) => update({ highContrast: v })} />
       </section>
 
-      <section className="panel">
+      <section className="panel" id="contacts">
         <span className="label">You and your emergency contacts</span>
         <label className="field">
           Your first name (shown to responders and in texts)

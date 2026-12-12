@@ -1,5 +1,6 @@
 "use client";
 
+import { useOnline } from "@/lib/client/pwa";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { GraduationCap, House, MapPin, Radio, SlidersHorizontal } from "lucide-react";
@@ -34,6 +35,14 @@ export function Brand() {
 
 function ModeChip() {
   const config = useConfig();
+  const online = useOnline();
+  if (!online)
+    return (
+      <span className="mode-chip offline" title="No connection. Guides, steps and instruction clips still work.">
+        <i aria-hidden />
+        Offline
+      </span>
+    );
   if (!config) return null;
   const ai = config.integrations.ai;
   return (

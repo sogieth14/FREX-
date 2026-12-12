@@ -1,0 +1,147 @@
+/**
+ * The service worker, served at /sw.js so it controls the whole app.
+ * Generated at build time so every deploy gets a new cache name and old
+ * caches are cleared.
+ *
+ * What it does:
+ * - On install it saves every page FREX needs in an emergency, plus the
+ *   script and style files each page uses, so the app opens with no data.
+ * - Pages: network first (fresh when online), saved copy when offline.
+ * - Built files (/_next/static), icons, voice clips: saved copy first.
+ * - Map tiles: saved as you look at them, so places you have seen still show.
+ * - Live services (AI, responder alerts, nearby search) are never cached.
+ */
+export const dynamic = "force-static";
+
+const VERSION = `frex-${process.env.VERCEL_DEPLOYMENT_ID ?? ""}${Date.now().toString(36)}`;
+
+const PAGES = ["/", "/sos", "/emergency", "/other", "/practice", "/settings", "/nearby", "/responder", "/voice"];
+const FILES = [
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
+  "/logo.svg",
+  "/app-icon.svg",
+];
+
+const source = `
+const VERSION = ${JSON.stringify(VERSION)};
+const SHELL = VERSION + "-shell";
+const RUNTIME = VERSION + "-runtime";
+const TILES = "frex-tiles";
+const PAGES = ${JSON.stringify(PAGES)};
+const FILES = ${JSON.stringify(FILES)};
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL);
+    await cache.addAll(FILES).catch(() => {});
+    const assets = new Set();
+    for (const page of PAGES) {
+      try {
+        const res = await fetch(page, { cache: "no-store" });
+        if (!res.ok) continue;
+        await cache.put(page, res.clone());
+        const html = await res.text();
+        for (const m of html.matchAll(/\\/_next\\/static\\/[^"'\\s)]+/g)) assets.add(m[0].replace(/\\\\u0026/g, "&"));
+      } catch (e) {}
+    }
+    await Promise.all([...assets].map((a) => cache.add(a).catch(() => {})));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) if (key !== SHELL && key !== RUNTIME && key !== TILES) await caches.delete(key);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data || {};
+  if (data.type === "cache-urls" && Array.isArray(data.urls)) {
+    event.waitUntil((async () => {
+      const cache = await caches.open(RUNTIME);
+      let done = 0;
+      for (const url of data.urls) {
+        try { if (!(await cache.match(url))) await cache.add(url); } catch (e) {}
+        done++;
+      }
+      const all = await self.clients.matchAll();
+      all.forEach((c) => c.postMessage({ type: "cache-urls-done", done, total: data.urls.length }));
+    })());
+  }
+});
+
+async function fromCache(request) {
+  const hit = await caches.match(request, { ignoreVary: true });
+  if (hit) return hit;
+  const url = new URL(request.url);
+  return caches.match(url.pathname, { ignoreSearch: true, ignoreVary: true });
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+
+  if (url.hostname === "tile.openstreetmap.org") {
+    event.respondWith((async () => {
+      const cache = await caches.open(TILES);
+      const hit = await cache.match(request);
+      if (hit) return hit;
+      try {
+        const res = await fetch(request);
+        if (res.ok || res.type === "opaque") cache.put(request, res.clone());
+        return res;
+      } catch (e) {
+        return new Response("", { status: 504 });
+      }
+    })());
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+
+  // Saved first: built files, icons, the native-language voice clips.
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/api/voice/") || url.pathname.startsWith("/voice/") || FILES.includes(url.pathname)) {
+    event.respondWith((async () => {
+      const hit = await caches.match(request, { ignoreVary: true });
+      if (hit) return hit;
+      const res = await fetch(request);
+      if (res.ok) (await caches.open(RUNTIME)).put(request, res.clone());
+      return res;
+    })());
+    return;
+  }
+
+  // Live services stay live.
+  if (url.pathname.startsWith("/api/")) return;
+
+  // Pages and in-app navigation data: network first, saved copy offline.
+  const isPage = request.mode === "navigate" || request.headers.get("RSC") === "1" || PAGES.includes(url.pathname);
+  if (!isPage) return;
+  event.respondWith((async () => {
+    try {
+      const res = await fetch(request);
+      if (res.ok && request.mode === "navigate") (await caches.open(SHELL)).put(url.pathname, res.clone());
+      return res;
+    } catch (e) {
+      if (request.headers.get("RSC") === "1") return Response.error();
+      return (await fromCache(request)) || (await caches.match("/")) || new Response("Offline", { status: 503 });
+    }
+  })());
+});
+`;
+
+export function GET() {
+  return new Response(source, {
+    headers: {
+      "Content-Type": "application/javascript; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      "Service-Worker-Allowed": "/",
+    },
+  });
+}
