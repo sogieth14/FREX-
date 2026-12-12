@@ -7,6 +7,7 @@ import { FrexLogo, Page } from "@/components/Nav";
 import { usePrefs } from "@/lib/client/prefs";
 import { unlockAudio } from "@/lib/client/voice";
 import { haptic } from "@/lib/client/haptics";
+import { isNativeApp } from "@/lib/client/native";
 
 /**
  * Home is one thing only: the SOS button. Everything else lives in the tabs
@@ -42,6 +43,14 @@ export default function Home() {
               // call, texts and responders start, then "Who needs help?".
               unlockAudio();
               haptic("sos");
+              // In a phone browser the call starts with this same tap (browsers only allow
+              // dialling from a tap), alongside the responder alert on the SOS screen.
+              // The FREX app rings it itself. Demo mode never calls.
+              if (!prefs.demoMode && !isNativeApp() && window.matchMedia("(pointer: coarse)").matches) {
+                const a = document.createElement("a");
+                a.href = `tel:${prefs.emergencyNumber || "112"}`;
+                a.click();
+              }
               router.push("/sos");
             }}
           >

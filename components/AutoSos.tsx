@@ -8,13 +8,13 @@ import { usePrefs } from "@/lib/client/prefs";
 import { isNativeApp, nativeCall, nativeLocate, nativeSendSms } from "@/lib/client/native";
 import { haptic } from "@/lib/client/haptics";
 
-type Status =
+export type SmsStatus =
   | { kind: "idle" }
   | { kind: "sending" }
   | { kind: "sent"; count: number; at: number; located: boolean; failed: string[] }
   | { kind: "failed"; reason: string };
 
-type CallStatus =
+export type CallStatus =
   | { kind: "none" }
   | { kind: "demo"; number: string }
   | { kind: "direct"; number: string }
@@ -29,10 +29,30 @@ export const DEMO_PREFIX = "[FREX DEMO, not a real emergency] ";
  * In demo mode the call is skipped and the text is marked as a demo.
  * In a browser this renders nothing (the screen keeps its call and sms buttons).
  */
-export function AutoSos({ condition, call = false }: { condition?: string; call?: boolean }) {
+export interface AutoSosState {
+  call: CallStatus;
+  sms: SmsStatus;
+  contacts: number;
+  /** Send the SOS texts again. */
+  resend: () => void;
+}
+
+export function AutoSos({
+  condition,
+  call = false,
+  quiet = false,
+  onState,
+}: {
+  condition?: string;
+  call?: boolean;
+  /** Render nothing: the screen shows the state itself, through onState. */
+  quiet?: boolean;
+  /** Called in the FREX Android app whenever the call or text status changes. */
+  onState?: (state: AutoSosState) => void;
+}) {
   const { prefs, ready } = usePrefs();
   const [native, setNative] = useState(false);
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [status, setStatus] = useState<SmsStatus>({ kind: "idle" });
   const [callStatus, setCallStatus] = useState<CallStatus>({ kind: "none" });
   const started = useRef(false);
 
@@ -74,7 +94,12 @@ export function AutoSos({ condition, call = false }: { condition?: string; call?
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  if (!native) return null;
+  useEffect(() => {
+    if (native) onState?.({ call: callStatus, sms: status, contacts: prefs.contacts.length, resend: () => void send() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [native, callStatus, status, prefs.contacts.length]);
+
+  if (!native || quiet) return null;
 
   const callNote =
     callStatus.kind === "demo" ? (

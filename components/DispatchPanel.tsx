@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Phone, TriangleAlert } from "lucide-react";
 import { etaMinutes, formatDistance } from "@/lib/geo";
-import { postJson, useLive } from "@/lib/client/live";
+import { useIncidentView } from "@/lib/client/incident";
 import { haptic } from "@/lib/client/haptics";
-import type { Alert, IncidentView } from "@/lib/types";
+import type { Alert } from "@/lib/types";
 import { LiveMap, type MapMarker } from "./LiveMap";
 
-const STATUS_LABEL: Record<Alert["status"], string> = {
+export const STATUS_LABEL: Record<Alert["status"], string> = {
   pending: "Alerted, waiting",
   accepted: "On the way",
   declined: "Declined",
@@ -32,28 +32,9 @@ export function DispatchPanel({
   showMap?: boolean;
   initiallyOpen?: boolean;
 }) {
-  const [view, setView] = useState<IncidentView | null>(null);
+  const { view, live } = useIncidentView(incidentId);
   const [open, setOpen] = useState(initiallyOpen);
   const announced = useRef(false);
-
-  const refresh = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/incidents/${incidentId}`, { cache: "no-store" });
-      if (response.ok) setView((await response.json()) as IncidentView);
-    } catch {
-      /* next event will retry */
-    }
-  }, [incidentId]);
-
-  const live = useLive(refresh);
-
-  useEffect(() => {
-    void refresh();
-    const tick = setInterval(() => {
-      void postJson<IncidentView>(`/api/incidents/${incidentId}`, { action: "tick" }).then(setView).catch(() => undefined);
-    }, 2_500);
-    return () => clearInterval(tick);
-  }, [incidentId, refresh]);
 
   const accepted = view?.alerts.find((a) => a.status === "accepted");
   const acceptedResponder = accepted && view?.responders.find((r) => r.id === accepted.responderId);

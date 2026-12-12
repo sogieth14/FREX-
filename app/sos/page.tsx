@@ -7,8 +7,10 @@ import {
   ArrowRight,
   Camera,
   Check,
-  CirclePlus,
+  CircleCheck,
+  FlaskConical,
   HeartPulse,
+  Phone,
   ListChecks,
   MessageSquareText,
   RotateCcw,
@@ -20,13 +22,14 @@ import {
   WifiOff,
   GraduationCap,
 } from "lucide-react";
-import { CallButtons, Disclaimer } from "@/components/CallButtons";
+import { useRouter } from "next/navigation";
+import { Disclaimer } from "@/components/CallButtons";
 import { InstructionClip } from "@/components/InstructionClip";
-import { AutoSos, DEMO_PREFIX } from "@/components/AutoSos";
-import { DispatchPanel } from "@/components/DispatchPanel";
+import { AutoSos, DEMO_PREFIX, type AutoSosState } from "@/components/AutoSos";
+import { SmLine, SosHelp } from "@/components/SosHelp";
 import { getLocation, postJson } from "@/lib/client/live";
+import { helperRows, useIncidentView } from "@/lib/client/incident";
 import { isNativeApp, nativeLocate } from "@/lib/client/native";
-import { Page } from "@/components/Nav";
 import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
 import { UNIT_FOR_CONDITION } from "@/lib/academy/links";
@@ -408,6 +411,42 @@ export default function SosPage() {
     setStage("camera");
   };
 
+  // --- SOS mode: live help, the call, the texts, and ending SOS. ---
+  const router = useRouter();
+  const { view } = useIncidentView(incidentId);
+  const rows = helperRows(view);
+  const coming = rows.filter((r) => r.status === "accepted");
+  const asked = rows.filter((r) => r.status === "pending");
+  const [tab, setTab] = useState<"do" | "help">("do");
+  const [auto, setAuto] = useState<AutoSosState | null>(null);
+  const [ending, setEnding] = useState(false);
+  const [ended, setEnded] = useState<"resolved" | "cancelled" | null>(null);
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const heardComing = useRef(false);
+  useEffect(() => {
+    if (coming.length && !heardComing.current) {
+      heardComing.current = true;
+      haptic("arrived");
+    }
+  }, [coming.length]);
+
+  const endSos = (how: "resolved" | "cancelled") => {
+    if (incidentRef.current) void postJson(`/api/incidents/${incidentRef.current}`, { action: how === "resolved" ? "resolve" : "cancel" }).catch(() => undefined);
+    abortRef.current?.abort();
+    abortRef.current = null;
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    stopCamera();
+    setEnding(false);
+    setEnded(how);
+    haptic("success");
+    window.scrollTo({ top: 0 });
+  };
+
   const academyUnit = picked.map((id) => UNIT_FOR_CONDITION[id]).find(Boolean);
   const conditionText = answer?.condition ?? (picked.length ? picked.map((id) => CONDITIONS[id].label).join(", ") : undefined);
   const whoText = who === "me" ? "I need help myself." : who === "other" ? "I am with someone who is hurt." : "";
@@ -420,371 +459,524 @@ export default function SosPage() {
     : null;
   const canAdd = shots.length < MAX_CLIPS && sizeOf(shots) < BUDGET - 600_000;
   const step = steps[current];
+  const lastStep = current === steps.length - 1;
+  const demo = prefs.demoMode;
+  const number = prefs.emergencyNumber || "112";
+  const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
+
+  // The emergency call. In the app FREX starts it itself; in a browser it is one tap.
+  const call = auto?.call;
+  const callChip = !native
+    ? { text: `Call ${number} now`, tone: "action" as const, href: `tel:${number}` }
+    : call?.kind === "demo"
+      ? { text: `Demo: ${number} not called`, tone: "plain" as const }
+      : call?.kind === "direct"
+        ? { text: `Calling ${number}`, tone: "ok" as const }
+        : call?.kind === "dialer"
+          ? { text: `Press call: ${number} is ready`, tone: "warn" as const }
+          : call?.kind === "failed"
+            ? { text: `Tap to call ${number}`, tone: "action" as const, href: `tel:${number}` }
+            : { text: `Calling ${number}…`, tone: "busy" as const };
+
+  // Nearby FREX responders, alerted at the same moment.
+  const helpChip = coming.length
+    ? { text: `${coming[0].name.split(" ")[0]} is coming, ${coming[0].etaMin} min`, tone: "ok" as const }
+    : alertNote && !incidentId
+      ? { text: "Responders not alerted", tone: "warn" as const }
+      : view?.incident.status === "exhausted"
+        ? { text: "Still searching for responders", tone: "warn" as const }
+        : asked.length
+          ? { text: `${asked.length} nearby responder${asked.length === 1 ? "" : "s"} asked`, tone: "busy" as const }
+          : { text: "Alerting nearby responders…", tone: "busy" as const };
+
+  const chips = (
+    <div className="sm-chips">
+      {callChip.href ? (
+        <a className={`sm-chip tone-${callChip.tone}`} href={callChip.href}>
+          <Phone aria-hidden />
+          {callChip.text}
+        </a>
+      ) : (
+        <span className={`sm-chip tone-${callChip.tone}`}>
+          <Phone aria-hidden />
+          {callChip.text}
+        </span>
+      )}
+      <button className={`sm-chip tone-${helpChip.tone}`} onClick={() => setTab("help")}>
+        <Users aria-hidden />
+        {helpChip.text}
+      </button>
+    </div>
+  );
+
+  const callLine = !native ? (
+    <SmLine icon={<Phone />} tone="action" href={`tel:${number}`} title={`Call ${number}`} sub={number === "112" ? "National emergency. Tap to ring." : "Lagos ambulance. Tap to ring."} />
+  ) : call?.kind === "demo" ? (
+    <SmLine icon={<FlaskConical />} title={`Demo mode: ${number} was not called`} sub="For real, FREX rings it the moment SOS is pressed." />
+  ) : call?.kind === "direct" ? (
+    <SmLine icon={<Phone />} tone="ok" title={`Calling ${number}`} sub="Put it on speaker and keep this screen open." />
+  ) : call?.kind === "dialer" ? (
+    <SmLine icon={<Phone />} tone="warn" title={`${number} is typed in. Press the green call button.`} sub="Android doesn’t let apps ring emergency numbers by themselves." />
+  ) : (
+    <SmLine icon={<Phone />} tone="action" href={`tel:${number}`} title={`Call ${number}`} sub="Tap to ring." />
+  );
+
+  const textLine = native ? (
+    !prefs.contacts.length ? (
+      <SmLine icon={<MessageSquareText />} title="No emergency contacts saved" sub="Add them in Settings after this, and FREX texts them next time." />
+    ) : auto?.sms.kind === "sent" ? (
+      <SmLine
+        icon={<MessageSquareText />}
+        tone="ok"
+        title={`${demo ? "Demo text" : "Location texted"} to ${auto.sms.count} contact${auto.sms.count === 1 ? "" : "s"}`}
+        sub={auto.sms.failed.length ? `Couldn’t reach ${auto.sms.failed.join(", ")}. Tap to send again.` : "Tap to send it again."}
+        onClick={auto.resend}
+      />
+    ) : auto?.sms.kind === "failed" ? (
+      <SmLine icon={<MessageSquareText />} tone="warn" title="The text didn’t send. Tap to try again." sub={auto.sms.reason} onClick={auto.resend} />
+    ) : (
+      <SmLine icon={<MessageSquareText />} tone="busy" title="Texting your emergency contacts…" sub="With your location." />
+    )
+  ) : sms ? (
+    <SmLine
+      icon={<MessageSquareText />}
+      tone="action"
+      href={sms}
+      title={`Text my ${prefs.contacts.length === 1 ? prefs.contacts[0].name || "contact" : `${prefs.contacts.length} contacts`}`}
+      sub={position ? "Your location is in the message." : "Works with no data."}
+    />
+  ) : (
+    <SmLine icon={<MessageSquareText />} title="No emergency contacts saved" sub="Add them in Settings after this." />
+  );
 
   return (
-    <Page title="SOS">
-      {/* In the app: the emergency call and the texts to contacts start the moment SOS opens. */}
-      <div className="auto-wrap">
-        <AutoSos call />
-      </div>
+    <div className={`sm ${ended ? "sm-done" : ""}`}>
+      {/* In the app: the emergency call and the texts start the moment SOS opens, alongside the responder alert. */}
+      <AutoSos call quiet onState={setAuto} />
 
-      {stage === "who" && (
-        <section className="who enter" aria-labelledby="who-q">
-          <h1 id="who-q" className="who-q">
-            Who needs help?
-          </h1>
-          <div className="who-grid">
-            <button className="who-btn who-me" onClick={() => choose("me")}>
-              <User aria-hidden />
-              <strong>Me</strong>
-              <small>Myself</small>
-            </button>
-            <button className="who-btn who-other" onClick={() => choose("other")}>
-              <Users aria-hidden />
-              <strong>Someone else</strong>
-              <small>Film the scene</small>
-            </button>
-          </div>
-          <div className="who-bar" aria-hidden>
-            <i />
-          </div>
-          <p className="who-timer" aria-live="polite">
-            No answer in {left}s and FREX will treat it as you.
-          </p>
-        </section>
-      )}
-
-      {stage !== "who" && (
-      <section className="sos-top">
-        <CallButtons compact />
-        {native ? null : sms ? (
-          <a className="btn btn-dark btn-sm sos-sms" href={sms}>
-            <span className="btn-text">
-              Text my {prefs.contacts.length === 1 ? prefs.contacts[0].name || "contact" : `${prefs.contacts.length} contacts`}
-              <small>{position ? "Your location is in the message" : "Works with no data"}</small>
-            </span>
-            <span className="btn-ico" aria-hidden>
-              <MessageSquareText />
-            </span>
-          </a>
+      <header className="sm-top">
+        {ended ? (
+          <span className="sm-live sm-live-off">SOS ended</span>
         ) : (
-          <Link className="sos-sms-add small" href="/settings#contacts">
-            Add emergency contacts to text them an SOS in one tap
-          </Link>
-        )}
-      </section>
-      )}
-
-      {stage !== "who" && (incidentId || alertNote) && (
-        <section className="stack sos-dispatch">
-          {alertNote && <p className="mute small">{alertNote}</p>}
-          {incidentId && <DispatchPanel incidentId={incidentId} initiallyOpen={false} />}
-        </section>
-      )}
-
-      {stage === "me" && (
-        <section className="stack enter">
-          <h1 className="sos-head">Help is coming</h1>
-          <p className="lead">
-            {native
-              ? "FREX is texting your emergency contacts your location now."
-              : prefs.contacts.length
-                ? "Tap \u201cText my contacts\u201d above to send them your location."
-                : "Call 767 or 112 above."}{" "}
-            {incidentId ? " Nearby FREX responders have been alerted; see who is coming above." : ""} Stay where you are if it&rsquo;s safe, and keep your phone with you.
-          </p>
-          <button className="btn btn-light" onClick={() => { setFallbackReason("Tap what is wrong with you."); setStage("picker"); }}>
-            <span className="btn-text">
-              Show me what to do
-              <small>First-aid steps for yourself, saved on this phone</small>
-            </span>
-            <span className="btn-ico" aria-hidden>
-              <ListChecks />
-            </span>
-          </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => choose("other")}>
-            <span className="btn-text">It&rsquo;s someone else, film the scene</span>
-            <span className="btn-ico" aria-hidden>
-              <Camera />
-            </span>
-          </button>
-        </section>
-      )}
-
-      {!online && stage !== "steps" && stage !== "who" && (
-        <p className="note note-plain">
-          <WifiOff aria-hidden />
-          No connection. Calls and texts still work, and FREX&rsquo;s steps are saved on this phone.
-        </p>
-      )}
-
-      {stage === "camera" && (
-        <section className="stack enter">
-          <h1 className="sos-head">Film the scene</h1>
-          <Link href="/emergency" className="btn btn-red btn-sm" onClick={() => unlockAudio()}>
-            <span className="btn-text">
-              Not breathing or not waking up?
-              <small>Skip filming. Start CPR guidance now.</small>
-            </span>
-            <span className="btn-ico" aria-hidden>
-              <HeartPulse />
-            </span>
-          </Link>
-          <p className="lead">Up to {MAX_SECONDS} seconds, with sound. Shaky is fine. Show the person and any injury, and say what happened.</p>
-          {!cameraError ? (
-            <div className={`cam ${recording ? "cam-rec" : ""}`}>
-              <video ref={videoRef} playsInline muted autoPlay aria-label="Camera preview" />
-              {recording && (
-                <span className="cam-timer" aria-live="polite">
-                  <i aria-hidden /> {MAX_SECONDS - seconds}s
-                </span>
-              )}
-              <button className="cam-shutter" onClick={() => (recording ? recorderRef.current?.stop() : record())} aria-label={recording ? "Stop recording" : "Start recording"}>
-                <span />
-              </button>
-            </div>
-          ) : (
-            <p className="note note-red">
-              <TriangleAlert aria-hidden />
-              {cameraError}
-            </p>
-          )}
-          <input ref={fileRef} type="file" accept="video/*,image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
-          <div className="sos-alt">
-            <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>
-              <span className="btn-text">Use the phone camera</span>
-              <span className="btn-ico" aria-hidden>
-                <Upload />
-              </span>
-            </button>
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                stopCamera();
-                setFallbackReason("");
-                setStage("picker");
-              }}
-            >
-              <span className="btn-text">Skip, choose what I see</span>
-              <span className="btn-ico" aria-hidden>
-                <ListChecks />
-              </span>
-            </button>
-          </div>
-        </section>
-      )}
-
-      {stage === "analysing" && (
-        <section className="stack enter sos-analysing" aria-live="polite">
-          <span className="scan" aria-hidden>
-            <ScanEye />
+          <span className="sm-live" aria-label={`SOS on for ${clock}`}>
+            <i aria-hidden />
+            SOS on <time>{clock}</time>
           </span>
-          <h1 className="sos-head">Reading the scene</h1>
-          <p className="lead">Usually a few seconds. Make sure 767 or 112 is being called.</p>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              abortRef.current?.abort();
-              abortRef.current = null;
-              setFallbackReason("");
-              setStage("picker");
-            }}
-          >
-            <span className="btn-text">Don&rsquo;t wait, choose what I see</span>
-            <span className="btn-ico" aria-hidden>
-              <ListChecks />
-            </span>
+        )}
+        {demo && !ended && <span className="sm-demo">Demo</span>}
+        {!ended && stage !== "who" && (
+          <button className="sm-end" onClick={() => setEnding(true)}>
+            <CircleCheck aria-hidden />
+            Attended to
           </button>
-        </section>
-      )}
+        )}
+      </header>
 
-      {stage === "retake" && answer && (
-        <section className="stack enter">
-          <h1 className="sos-head">Film it again</h1>
-          <p className="note note-red">
-            <Camera aria-hidden />
-            {answer.clarityReason ?? "FREX couldn't see the person or the injury."}
-          </p>
-          <button className="btn btn-red" onClick={() => { setShots([]); restartCamera(); }}>
-            <span className="btn-text">Retake the video</span>
-            <span className="btn-ico" aria-hidden>
-              <RotateCcw />
+      <main id="main" className="sm-main">
+        {ended ? (
+          <section className="sm-ended enter" aria-live="polite">
+            <span className="sm-ended-mark" aria-hidden>
+              <CircleCheck />
             </span>
-          </button>
-          <button className="btn btn-ghost" onClick={() => { setFallbackReason(""); setStage("picker"); }}>
-            <span className="btn-text">Choose what I see instead</span>
-            <span className="btn-ico" aria-hidden>
-              <ListChecks />
-            </span>
-          </button>
-        </section>
-      )}
-
-      {stage === "picker" && (
-        <section className="stack enter">
-          <h1 className="sos-head">What do you see?</h1>
-          {fallbackReason ? <p className="mute">{fallbackReason}</p> : <p className="mute">Tap everything that applies, or type it. Works with no data.</p>}
-          <label className="field describe">
-            Type what you see
-            <input
-              value={described}
-              onChange={(e) => setDescribed(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && showPicked()}
-              placeholder="e.g. bleeding from the leg, bone looks broken"
-              enterKeyHint="go"
-              maxLength={200}
-            />
-          </label>
-          {found.length > 0 && (
-            <p className="found" aria-live="polite">
-              FREX will also cover: <strong>{found.map((id) => CONDITIONS[id].label).join(", ")}</strong>
+            <h1 className="sm-title">{ended === "resolved" ? "Well done" : "SOS cancelled"}</h1>
+            <p className="sm-lead">
+              {ended === "resolved"
+                ? "SOS has ended and the responders have been told they can stand down. Thank you for helping."
+                : "SOS has ended and the responders have been told it was a false alarm."}
             </p>
-          )}
-          <div className="pick-grid">
-            {CONDITION_IDS.map((id) => {
-              const c = CONDITIONS[id];
-              const on = picked.includes(id);
-              return (
-                <button
-                  key={id}
-                  className={`pick ${on ? "pick-on" : ""}`}
-                  aria-pressed={on}
-                  onClick={() => setPicked((p) => (on ? p.filter((x) => x !== id) : [...p, id]))}
-                >
-                  <InstructionClip id={c.steps.find((s) => s.clip !== "safety" && s.clip !== "call")?.clip ?? "stay"} compact autoplay={on} />
-                  <strong>{c.label}</strong>
-                  <small>{c.hint}</small>
-                  {on && (
-                    <span className="pick-tick" aria-hidden>
-                      <Check />
-                    </span>
-                  )}
+            {native && !demo && (call?.kind === "direct" || call?.kind === "dialer") && (
+              <p className="sm-lead">If the emergency call is still open, you can hang up when you&rsquo;re ready.</p>
+            )}
+            <button className="btn btn-light" onClick={() => router.push("/")}>
+              <span className="btn-text">Back to FREX</span>
+              <span className="btn-ico" aria-hidden>
+                <ArrowRight />
+              </span>
+            </button>
+            <Link href={`/academy${academyUnit ? `?unit=${academyUnit}` : ""}`} className="ac-coach">
+              <GraduationCap aria-hidden size={26} />
+              <span>
+                <b>Learn it for next time</b>
+                <small>A short FREX Academy lesson{academyUnit ? " on what you just did" : ""}.</small>
+              </span>
+              <ArrowRight aria-hidden />
+            </Link>
+          </section>
+        ) : (
+          <>
+            {stage !== "who" && (
+              <div className="sm-tabs" role="tablist" aria-label="SOS">
+                <button role="tab" aria-selected={tab === "do"} className={tab === "do" ? "on" : ""} onClick={() => setTab("do")}>
+                  <ListChecks aria-hidden />
+                  What to do
                 </button>
-              );
-            })}
-          </div>
-          <button className="btn btn-red" onClick={showPicked}>
-            <span className="btn-text">{picked.length || found.length ? "Show me what to do" : "Not sure, show general steps"}</span>
-            <span className="btn-ico" aria-hidden>
-              <ArrowRight />
-            </span>
-          </button>
-        </section>
-      )}
-
-      {stage === "steps" && step && (
-        <section className="stack enter">
-          {answer && steps === answer.steps ? (
-            <div className={`sos-read sev-${answer.severity.toLowerCase()}`}>
-              <span className="sev">{answer.severity}</span>
-              <p>{answer.condition}</p>
-            </div>
-          ) : (
-            conditionText && (
-              <div className="sos-read">
-                <span className="sev">On this phone</span>
-                <p>{conditionText}</p>
+                <button role="tab" aria-selected={tab === "help"} className={tab === "help" ? "on" : ""} onClick={() => setTab("help")}>
+                  <Users aria-hidden />
+                  Help coming
+                  {coming.length > 0 && <span className="sm-tab-dot" aria-label={`${coming.length} on the way`} />}
+                </button>
               </div>
-            )
-          )}
-          {answer?.hazards.length ? (
-            <p className="note note-red">
-              <TriangleAlert aria-hidden />
-              Danger: {answer.hazards.join(". ")}
-            </p>
-          ) : null}
-          {answer && answer.clarity === "add_more" && steps === answer.steps && canAdd && (
-            <div className="note note-plain add-more">
-              <CirclePlus aria-hidden />
-              <span className="grow">{answer.clarityReason ?? "Another angle would help FREX."}</span>
-              <button className="btn btn-dark btn-sm" onClick={restartCamera}>
-                <span className="btn-text">Add a video</span>
-              </button>
+            )}
+
+            {tab === "help" && stage !== "who" && (
+              <>
+                <SosHelp view={view} rows={rows} alertNote={alertNote} callLine={callLine} textLine={textLine} />
+                <Disclaimer />
+              </>
+            )}
+            {/* Kept mounted while "Help coming" is open, so the camera preview survives the switch. */}
+            <div className="sm-do" hidden={tab === "help" && stage !== "who"}>
+                {stage === "who" && (
+                  <section className="who enter" aria-labelledby="who-q">
+                    <h1 id="who-q" className="who-q">
+                      Who needs help?
+                    </h1>
+                    <div className="who-grid">
+                      <button className="who-btn who-me" onClick={() => choose("me")}>
+                        <User aria-hidden />
+                        <strong>Me</strong>
+                        <small>Myself</small>
+                      </button>
+                      <button className="who-btn who-other" onClick={() => choose("other")}>
+                        <Users aria-hidden />
+                        <strong>Someone else</strong>
+                        <small>Film the scene</small>
+                      </button>
+                    </div>
+                    <div className="who-bar" aria-hidden>
+                      <i />
+                    </div>
+                    <p className="who-timer" aria-live="polite">
+                      No answer in {left}s and FREX will treat it as you.
+                    </p>
+                    {chips}
+                  </section>
+                )}
+
+                {stage !== "who" && chips}
+
+                {!online && stage !== "steps" && stage !== "who" && (
+                  <p className="note note-plain">
+                    <WifiOff aria-hidden />
+                    No connection. Calls and texts still work, and FREX&rsquo;s steps are saved on this phone.
+                  </p>
+                )}
+
+                {stage === "me" && (
+                  <section className="sm-stage enter">
+                    <h1 className="sm-title">Help is coming</h1>
+                    <p className="sm-lead">Stay where you are if it&rsquo;s safe. Keep your phone with you and the screen on.</p>
+                    {!native && sms && (
+                      <a className="btn btn-dark" href={sms}>
+                        <span className="btn-text">
+                          Text my {prefs.contacts.length === 1 ? prefs.contacts[0].name || "contact" : `${prefs.contacts.length} contacts`}
+                          <small>{position ? "Your location is in the message" : "Works with no data"}</small>
+                        </span>
+                        <span className="btn-ico" aria-hidden>
+                          <MessageSquareText />
+                        </span>
+                      </a>
+                    )}
+                    <button className="btn btn-light" onClick={() => { setFallbackReason("Tap what is wrong with you."); setStage("picker"); }}>
+                      <span className="btn-text">
+                        Show me what to do
+                        <small>First-aid steps for yourself</small>
+                      </span>
+                      <span className="btn-ico" aria-hidden>
+                        <ListChecks />
+                      </span>
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => choose("other")}>
+                      <span className="btn-text">It&rsquo;s someone else, film the scene</span>
+                      <span className="btn-ico" aria-hidden>
+                        <Camera />
+                      </span>
+                    </button>
+                  </section>
+                )}
+
+                {stage === "camera" && (
+                  <section className="sm-stage enter">
+                    <h1 className="sm-title">Film the scene</h1>
+                    <Link href="/emergency" className="btn btn-red btn-sm" onClick={() => unlockAudio()}>
+                      <span className="btn-text">
+                        Not breathing or not waking up?
+                        <small>Skip filming. Start CPR guidance now.</small>
+                      </span>
+                      <span className="btn-ico" aria-hidden>
+                        <HeartPulse />
+                      </span>
+                    </Link>
+                    <p className="sm-lead">Up to {MAX_SECONDS} seconds. Show the person and the injury, and say what happened.</p>
+                    {!cameraError ? (
+                      <div className={`cam ${recording ? "cam-rec" : ""}`}>
+                        <video ref={videoRef} playsInline muted autoPlay aria-label="Camera preview" />
+                        {recording && (
+                          <span className="cam-timer" aria-live="polite">
+                            <i aria-hidden /> {MAX_SECONDS - seconds}s
+                          </span>
+                        )}
+                        <button className="cam-shutter" onClick={() => (recording ? recorderRef.current?.stop() : record())} aria-label={recording ? "Stop recording" : "Start recording"}>
+                          <span />
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="note note-red">
+                        <TriangleAlert aria-hidden />
+                        {cameraError}
+                      </p>
+                    )}
+                    <input ref={fileRef} type="file" accept="video/*,image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+                    <div className="sos-alt">
+                      <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>
+                        <span className="btn-text">Use the phone camera</span>
+                        <span className="btn-ico" aria-hidden>
+                          <Upload />
+                        </span>
+                      </button>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          stopCamera();
+                          setFallbackReason("");
+                          setStage("picker");
+                        }}
+                      >
+                        <span className="btn-text">Skip, choose what I see</span>
+                        <span className="btn-ico" aria-hidden>
+                          <ListChecks />
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {stage === "analysing" && (
+                  <section className="sm-stage enter sos-analysing" aria-live="polite">
+                    <span className="scan" aria-hidden>
+                      <ScanEye />
+                    </span>
+                    <h1 className="sm-title">Reading the scene</h1>
+                    <p className="sm-lead">Usually a few seconds.</p>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        abortRef.current?.abort();
+                        abortRef.current = null;
+                        setFallbackReason("");
+                        setStage("picker");
+                      }}
+                    >
+                      <span className="btn-text">Don&rsquo;t wait, choose what I see</span>
+                      <span className="btn-ico" aria-hidden>
+                        <ListChecks />
+                      </span>
+                    </button>
+                  </section>
+                )}
+
+                {stage === "retake" && answer && (
+                  <section className="sm-stage enter">
+                    <h1 className="sm-title">Film it again</h1>
+                    <p className="note note-red">
+                      <Camera aria-hidden />
+                      {answer.clarityReason ?? "FREX couldn't see the person or the injury."}
+                    </p>
+                    <button className="btn btn-red" onClick={() => { setShots([]); restartCamera(); }}>
+                      <span className="btn-text">Retake the video</span>
+                      <span className="btn-ico" aria-hidden>
+                        <RotateCcw />
+                      </span>
+                    </button>
+                    <button className="btn btn-ghost" onClick={() => { setFallbackReason(""); setStage("picker"); }}>
+                      <span className="btn-text">Choose what I see instead</span>
+                      <span className="btn-ico" aria-hidden>
+                        <ListChecks />
+                      </span>
+                    </button>
+                  </section>
+                )}
+
+                {stage === "picker" && (
+                  <section className="sm-stage enter">
+                    <h1 className="sm-title">What do you see?</h1>
+                    <p className="sm-lead">{fallbackReason || "Tap everything that applies. Works with no data."}</p>
+                    <div className="pick-grid">
+                      {CONDITION_IDS.map((id) => {
+                        const c = CONDITIONS[id];
+                        const on = picked.includes(id);
+                        return (
+                          <button
+                            key={id}
+                            className={`pick ${on ? "pick-on" : ""}`}
+                            aria-pressed={on}
+                            onClick={() => { setPicked((p) => (on ? p.filter((x) => x !== id) : [...p, id])); haptic("tap"); }}
+                          >
+                            <InstructionClip id={c.steps.find((s) => s.clip !== "safety" && s.clip !== "call")?.clip ?? "stay"} compact autoplay={on} />
+                            <strong>{c.label}</strong>
+                            <small>{c.hint}</small>
+                            {on && (
+                              <span className="pick-tick" aria-hidden>
+                                <Check />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <details className="sm-more">
+                      <summary>Or type what you see</summary>
+                      <label className="field describe">
+                        What you see
+                        <input
+                          value={described}
+                          onChange={(e) => setDescribed(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && showPicked()}
+                          placeholder="e.g. bleeding from the leg"
+                          enterKeyHint="go"
+                          maxLength={200}
+                        />
+                      </label>
+                      {found.length > 0 && (
+                        <p className="found" aria-live="polite">
+                          FREX will also cover: <strong>{found.map((id) => CONDITIONS[id].label).join(", ")}</strong>
+                        </p>
+                      )}
+                    </details>
+                    <div className="sm-dock">
+                      <button className="btn btn-red" onClick={showPicked}>
+                        <span className="btn-text">{picked.length || found.length ? "Show me what to do" : "Not sure, show general steps"}</span>
+                        <span className="btn-ico" aria-hidden>
+                          <ArrowRight />
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {stage === "steps" && step && (
+                  <section className="sm-stage enter">
+                    {answer?.hazards.length ? (
+                      <p className="note note-red">
+                        <TriangleAlert aria-hidden />
+                        Danger: {answer.hazards.join(". ")}
+                      </p>
+                    ) : null}
+
+                    <article className="sm-step" aria-live="polite">
+                      <span className="sm-step-count">
+                        Step {current + 1} of {steps.length}
+                      </span>
+                      <h1 className="sm-step-text">{step.text}</h1>
+                      {step.detail && <p className="sm-step-detail">{step.detail}</p>}
+                      <InstructionClip id={step.clip} />
+                    </article>
+
+                    <div className="sm-dock step-nav">
+                      <button className="btn btn-ghost" onClick={() => setCurrent((c) => Math.max(0, c - 1))} disabled={current === 0} aria-label="Previous step">
+                        <span className="btn-ico" aria-hidden>
+                          <ArrowLeft />
+                        </span>
+                      </button>
+                      {!lastStep ? (
+                        <button className="btn btn-red" onClick={() => { setCurrent((c) => c + 1); haptic("step"); }}>
+                          <span className="btn-text">Done, next step</span>
+                          <span className="btn-ico" aria-hidden>
+                            <ArrowRight />
+                          </span>
+                        </button>
+                      ) : (
+                        <button className="btn sm-btn-ok" onClick={() => setEnding(true)}>
+                          <span className="btn-text">
+                            Attended to
+                            <small>Help is here, or they&rsquo;re OK</small>
+                          </span>
+                          <span className="btn-ico" aria-hidden>
+                            <CircleCheck />
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    <details className="sm-more">
+                      <summary>All steps and more options</summary>
+                      {(answer && steps === answer.steps) || conditionText ? (
+                        <div className={`sos-read ${answer && steps === answer.steps ? `sev-${answer.severity.toLowerCase()}` : ""}`}>
+                          <span className="sev">{answer && steps === answer.steps ? answer.severity : "On this phone"}</span>
+                          <p>{answer && steps === answer.steps ? answer.condition : conditionText}</p>
+                        </div>
+                      ) : null}
+                      <ol className="step-list" aria-label="All steps">
+                        {steps.map((s, i) => (
+                          <li key={i} className={i === current ? "on" : i < current ? "done" : ""}>
+                            <button onClick={() => setCurrent(i)}>
+                              <span className="n">{i < current ? <Check aria-hidden /> : i + 1}</span>
+                              {s.text}
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                      {answer?.warnings.length && steps === answer.steps ? (
+                        <div className="panel">
+                          <h2 className="section-title">Do not</h2>
+                          <ul className="dont">
+                            {answer.warnings.map((w) => (
+                              <li key={w}>{w}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                      <div className="sos-alt">
+                        <button className="btn btn-ghost btn-sm" onClick={() => setStage("picker")}>
+                          <span className="btn-text">Change what I see</span>
+                          <span className="btn-ico" aria-hidden>
+                            <ListChecks />
+                          </span>
+                        </button>
+                        {canAdd && (
+                          <button className="btn btn-ghost btn-sm" onClick={restartCamera}>
+                            <span className="btn-text">{answer?.clarity === "add_more" ? answer.clarityReason ?? "Add a video" : "Film again"}</span>
+                            <span className="btn-ico" aria-hidden>
+                              <Camera />
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="dim small">
+                        {answer && steps === answer.steps ? "Steps from the AI reading of your video. " : "Built-in steps, saved on this phone. "}Based on Red Cross, WHO and ILCOR first-aid guidance.
+                      </p>
+                    </details>
+                  </section>
+                )}
             </div>
-          )}
+          </>
+        )}
+      </main>
 
-          <article className="step-card" aria-live="polite">
-            <span className="step-count">
-              Step {current + 1} of {steps.length}
-            </span>
-            <h1 className="step-text">{step.text}</h1>
-            {step.detail && <p className="step-detail">{step.detail}</p>}
-            <InstructionClip id={step.clip} />
-          </article>
-
-          <div className="step-nav">
-            <button className="btn btn-ghost" onClick={() => setCurrent((c) => Math.max(0, c - 1))} disabled={current === 0} aria-label="Previous step">
+      {ending && (
+        <div className="sm-sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="sm-end-h" onClick={(e) => e.target === e.currentTarget && setEnding(false)}>
+          <div className="sm-sheet enter">
+            <h2 id="sm-end-h" className="sm-sheet-h">Has the person been attended to?</h2>
+            <p className="sm-lead">This ends SOS. FREX tells the responders they can stand down.</p>
+            <button className="btn sm-btn-ok" onClick={() => endSos("resolved")}>
+              <span className="btn-text">
+                Yes, attended to
+                <small>Help is here, or they&rsquo;re OK now</small>
+              </span>
               <span className="btn-ico" aria-hidden>
-                <ArrowLeft />
+                <CircleCheck />
               </span>
             </button>
-            {current < steps.length - 1 ? (
-              <button className="btn btn-red" onClick={() => { setCurrent((c) => c + 1); haptic("step"); }}>
-                <span className="btn-text">Done, next step</span>
-                <span className="btn-ico" aria-hidden>
-                  <ArrowRight />
-                </span>
-              </button>
-            ) : (
-              <button className="btn btn-light" onClick={() => setCurrent(0)}>
-                <span className="btn-text">Back to step 1</span>
-                <span className="btn-ico" aria-hidden>
-                  <RotateCcw />
-                </span>
-              </button>
-            )}
-          </div>
-
-          <ol className="step-list" aria-label="All steps">
-            {steps.map((s, i) => (
-              <li key={i} className={i === current ? "on" : i < current ? "done" : ""}>
-                <button onClick={() => setCurrent(i)}>
-                  <span className="n">{i < current ? <Check aria-hidden /> : i + 1}</span>
-                  {s.text}
-                </button>
-              </li>
-            ))}
-          </ol>
-
-          {answer?.warnings.length && steps === answer.steps ? (
-            <div className="panel">
-              <h2 className="section-title">Do not</h2>
-              <ul className="dont">
-                {answer.warnings.map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          <div className="sos-alt">
-            <button className="btn btn-ghost btn-sm" onClick={() => setStage("picker")}>
-              <span className="btn-text">Change what I see</span>
-              <span className="btn-ico" aria-hidden>
-                <ListChecks />
-              </span>
+            <button className="btn btn-ghost" onClick={() => endSos("cancelled")}>
+              <span className="btn-text">It was a false alarm</span>
             </button>
-            {canAdd && (
-              <button className="btn btn-ghost btn-sm" onClick={restartCamera}>
-                <span className="btn-text">Film again</span>
-                <span className="btn-ico" aria-hidden>
-                  <Camera />
-                </span>
-              </button>
-            )}
+            <button className="btn btn-dark" onClick={() => setEnding(false)} autoFocus>
+              <span className="btn-text">Not yet, keep SOS on</span>
+            </button>
           </div>
-          <p className="dim small">{answer && steps === answer.steps ? "Steps from the AI reading of your video. " : "Built-in steps, saved on this phone. "}Based on Red Cross, WHO and ILCOR first-aid guidance.</p>
-          <Link href={`/academy${academyUnit ? `?unit=${academyUnit}` : ""}`} className="ac-coach">
-            <GraduationCap aria-hidden size={26} />
-            <span>
-              <b>Learn this before you need it</b>
-              <small>A short FREX Academy lesson on what to do{academyUnit ? "" : " in an emergency"}. For after help has arrived.</small>
-            </span>
-            <ArrowRight aria-hidden />
-          </Link>
-        </section>
+        </div>
       )}
-      <Disclaimer />
-    </Page>
+    </div>
   );
 }
