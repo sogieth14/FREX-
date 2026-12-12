@@ -10,7 +10,10 @@ export interface Contact {
 
 export interface Prefs {
   name: string;
+  /** FREX speaks steps aloud. Off until the person turns it on themselves. */
   voice: boolean;
+  /** Set the first time the person switches the voice themselves. */
+  voiceChosen?: boolean;
   listen: boolean;
   speechRate: number;
   voiceLang: VoiceLang;
@@ -32,7 +35,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   name: "",
-  voice: true,
+  voice: false,
   listen: true,
   speechRate: 1,
   voiceLang: "en",
@@ -54,14 +57,16 @@ export function readPrefs(): Prefs {
   if (typeof window === "undefined") return DEFAULT_PREFS;
   try {
     const raw = window.localStorage.getItem(KEY);
-    return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
+    const prefs: Prefs = raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
+    // Voice used to start on by default. It is now off until the person taps it on.
+    return prefs.voiceChosen ? prefs : { ...prefs, voice: false };
   } catch {
     return DEFAULT_PREFS;
   }
 }
 
 export function writePrefs(update: Partial<Prefs>) {
-  const next = { ...readPrefs(), ...update };
+  const next = { ...readPrefs(), ...update, ...("voice" in update ? { voiceChosen: true } : {}) };
   window.localStorage.setItem(KEY, JSON.stringify(next));
   window.dispatchEvent(new Event(EVENT));
   return next;

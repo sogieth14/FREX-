@@ -338,16 +338,24 @@ export function GuidedFlow({
           ))}
         </ol>
         <button
-          className={`icon-btn ${voiceOn ? "on" : ""}`}
+          className={`icon-btn voice-btn ${voiceOn ? "on" : ""}`}
           onClick={() => {
             unlockAudio();
-            if (voiceOn) stopSpeaking();
-            update({ voice: !voiceOn });
+            if (voiceOn) {
+              stopSpeaking();
+              update({ voice: false });
+            } else {
+              update({ voice: true });
+              // Read the step on screen straight away.
+              setSpeaking(true);
+              void speak(step.say, prefs.speechRate).finally(() => setSpeaking(false));
+            }
           }}
           aria-pressed={voiceOn}
-          aria-label={voiceOn ? "Voice on. Tap to mute." : "Voice off. Tap to turn on."}
+          aria-label={voiceOn ? "Voice on. Tap to mute." : "Voice off. Tap to have FREX read the steps aloud."}
         >
           {voiceOn ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
+          <span className="voice-btn-text">{voiceOn ? "Voice on" : "Voice off"}</span>
         </button>
       </header>
       )}
