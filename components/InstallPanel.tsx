@@ -68,10 +68,10 @@ export function InstallPanel({ compact = false }: { compact?: boolean }) {
         <p className="mute small">To install, open your browser menu and choose &ldquo;Install app&rdquo; or &ldquo;Add to Home screen&rdquo;.</p>
       )}
       {!native && (
-        <a className="btn btn-light btn-sm" href="/frex.apk" download="FREX.apk">
+        <a className="btn btn-light btn-sm" href="/get">
           <span className="btn-text">
-            Get the Android app
-            <small>3.8 MB. Texts your contacts from the SIM when you press SOS, no data needed.</small>
+            Get FREX on your phone
+            <small>Step-by-step with pictures, for Android and iPhone. Shows a QR code on a laptop.</small>
           </span>
           <span className="btn-ico" aria-hidden>
             <Download />

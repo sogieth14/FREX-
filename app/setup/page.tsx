@@ -299,7 +299,7 @@ function Quiz({ onDone }: { onDone: (score: number) => void }) {
 export default function SetupPage() {
   const router = useRouter();
   const { prefs, update, ready } = usePrefs();
-  const { installed, canPrompt, ios, install } = useInstall();
+  const { installed, canPrompt, install } = useInstall();
   const [screen, setScreen] = useState<Screen>("welcome");
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [quizDone, setQuizDone] = useState(false);
@@ -677,10 +677,10 @@ export default function SetupPage() {
             ) : (
               <>
                 <p className="lead">In an emergency every second counts.</p>
-                <a className="btn btn-red" href="/frex.apk" download="FREX.apk">
+                <a className="btn btn-red" href="/get">
                   <span className="btn-text">
-                    Get the Android app
-                    <small>Calls and texts for you when you press SOS. 3.8 MB</small>
+                    Get FREX on my phone
+                    <small>Easy steps with pictures, for Android and iPhone</small>
                   </span>
                   <span className="btn-ico" aria-hidden>
                     <Smartphone />
@@ -693,11 +693,7 @@ export default function SetupPage() {
                       <Download />
                     </span>
                   </button>
-                ) : (
-                  <p className="mute small">
-                    {ios ? "On iPhone: tap Share in Safari, then “Add to Home Screen”." : "Or open your browser menu and choose “Install app” or “Add to Home screen”."}
-                  </p>
-                )}
+                ) : null}
               </>
             )}
           </section>
