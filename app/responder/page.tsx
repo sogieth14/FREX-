@@ -148,6 +148,22 @@ export default function ResponderPage() {
   const live = useLive(refresh, Boolean(me.id));
   useEffect(() => void refresh(), [refresh]);
 
+  // Phones pause pages in the background (iPhone stops them completely).
+  // Coming back to FREX: report in straight away and fetch any waiting alert.
+  const [wasAway, setWasAway] = useState(false);
+  useEffect(() => {
+    if (!onCall) return;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") setWasAway(true);
+      else {
+        void heartbeat(true);
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [onCall, heartbeat, refresh]);
+
   const pending = rows.find((r) => r.alert.status === "pending" && r.incident && r.incident.status !== "resolved");
   const active = rows.find((r) => r.alert.status === "accepted" && r.incident && ["accepted", "searching"].includes(r.incident.status));
 
@@ -406,7 +422,16 @@ export default function ResponderPage() {
                 <Radio />
               </span>
               <h2>Waiting for alerts</h2>
-              <p className="mute">Keep this page open. Alerts appear here instantly, with sound and vibration.</p>
+              <p className="mute">
+                Keep FREX open <strong>on screen</strong>, with the screen on. If you switch apps or lock the phone, alerts stop until you
+                come back.
+              </p>
+              {wasAway && (
+                <p className="note">
+                  <TriangleAlert aria-hidden />
+                  You left FREX, so alerts were paused. You&rsquo;re back on call now.
+                </p>
+              )}
               <p className="dim small">To test: press SOS on another phone or tab.</p>
             </section>
           )}
