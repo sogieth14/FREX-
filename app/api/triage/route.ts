@@ -17,7 +17,7 @@ export const maxDuration = 60;
 /**
  * "Other emergency": photo and/or voice description in, first-aid steps out.
  * multipart/form-data fields: image, audio, transcript, lat, lng.
- * No ANTHROPIC_API_KEY, or the AI fails: keyword-matched demo guidance, so
+ * No GEMINI_API_KEY (or ANTHROPIC_API_KEY), or the AI fails: keyword-matched demo guidance, so
  * the bystander always gets steps.
  */
 export async function POST(request: Request) {
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   const live = integrations();
   if (!transcript.trim() && audio && live.transcription) transcript = await transcribeAudio(audio);
 
-  if (!live.ai) return json(demoTriage(transcript, "No ANTHROPIC_API_KEY set: demo guidance."));
+  if (!live.ai) return json(demoTriage(transcript, "No GEMINI_API_KEY set: demo guidance."));
   if (!image && !transcript.trim()) return json(demoTriage(transcript, "No photo or description: general guidance."));
 
   try {

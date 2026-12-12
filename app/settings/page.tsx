@@ -171,7 +171,7 @@ export default function SettingsPage() {
       <section className="panel">
         <span className="label">What is live on this server</span>
         <ul className="status-list">
-          <li>AI guidance and questions {status(config?.integrations.ai, `Claude`, "Built-in cards")}</li>
+          <li>AI guidance and questions {status(config?.integrations.ai, config?.model?.startsWith("gemini") ? "Gemini" : "Claude", "Built-in cards")}</li>
           <li>Voice notes to text {status(config?.integrations.transcription, "Whisper", "Browser only")}</li>
           <li>SMS to contacts {status(config?.integrations.sms, "Twilio", "Phone's SMS app")}</li>
           <li>Responder alerts {status(config?.store === "supabase", "Supabase", "This server (SSE)")}</li>

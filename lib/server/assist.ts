@@ -1,9 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { env } from "./env";
+import { aiProvider, env } from "./env";
+import { geminiGenerate } from "./gemini";
 
 /**
  * "Ask FREX": the bystander asks a question out loud in the middle of the
- * guided scenario ("what if they vomit?", "I'm tired"). With a key Claude
+ * guided scenario ("what if they vomit?", "I'm tired"). With a key Gemini (or Claude)
  * answers in one or two spoken sentences; without one, a built-in answer
  * list covers the common questions.
  */
@@ -23,6 +24,11 @@ export { DEMO_ANSWERS, demoAnswer } from "@/lib/demo-answers";
 let client: Anthropic | null = null;
 
 export async function aiAnswer(question: string, stepContext: string): Promise<string> {
+  const prompt = `Current step on screen: ${stepContext.slice(0, 300)}\n\nThe bystander asked:\n"""${question.slice(0, 500)}"""`;
+  if (aiProvider() === "gemini") {
+    const text = await geminiGenerate({ system: SYSTEM, parts: [{ text: prompt }], maxOutputTokens: 2048, timeoutMs: 20_000 });
+    return text.replace(/[*#_`]/g, "").slice(0, 400);
+  }
   client ??= new Anthropic({ apiKey: env.anthropicKey(), timeout: 20_000, maxRetries: 1 });
   const response = await client.beta.messages.create({
     model: env.anthropicModel(),
@@ -34,7 +40,7 @@ export async function aiAnswer(question: string, stepContext: string): Promise<s
     messages: [
       {
         role: "user",
-        content: `Current step on screen: ${stepContext.slice(0, 300)}\n\nThe bystander asked:\n"""${question.slice(0, 500)}"""`,
+        content: prompt,
       },
     ],
   });

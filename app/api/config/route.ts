@@ -1,5 +1,5 @@
 import { ALERT_TIMEOUT_MS } from "@/lib/server/dispatch";
-import { env, integrations, isServerless } from "@/lib/server/env";
+import { aiModelName, env, integrations, isServerless } from "@/lib/server/env";
 import { json } from "@/lib/server/services";
 import type { PublicConfig } from "@/lib/types";
 
@@ -13,7 +13,7 @@ export function GET() {
     store: live.supabase ? "supabase" : "memory",
     ...(live.supabase ? { supabaseUrl: env.supabaseUrl(), supabaseAnonKey: env.supabaseAnonKey() } : {}),
     integrations: live,
-    model: live.ai ? env.anthropicModel() : "demo",
+    model: aiModelName(),
     alertTimeoutMs: ALERT_TIMEOUT_MS,
     hostedWithoutDatabase: isServerless() && !live.supabase,
   };

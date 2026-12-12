@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { TriageResult } from "@/lib/types";
-import { env } from "./env";
+import { aiProvider, env } from "./env";
+import { GeminiError, geminiGenerate } from "./gemini";
 
 export const SUPPORTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
 export type SupportedImageType = (typeof SUPPORTED_IMAGE_TYPES)[number];
@@ -35,6 +36,21 @@ const JSON_SCHEMA = {
   },
 } as const;
 
+/** The same shape in the OpenAPI subset Gemini's responseSchema accepts. */
+const GEMINI_SCHEMA = {
+  type: "OBJECT",
+  required: ["severity", "condition", "call_emergency", "confidence", "instructions", "warnings"],
+  propertyOrdering: ["severity", "condition", "call_emergency", "confidence", "instructions", "warnings"],
+  properties: {
+    severity: { type: "STRING", enum: ["Low", "Moderate", "High", "Critical"] },
+    condition: { type: "STRING", description: JSON_SCHEMA.properties.condition.description },
+    call_emergency: { type: "BOOLEAN", description: JSON_SCHEMA.properties.call_emergency.description },
+    confidence: { type: "NUMBER", description: JSON_SCHEMA.properties.confidence.description },
+    instructions: { type: "ARRAY", items: { type: "STRING" }, description: JSON_SCHEMA.properties.instructions.description },
+    warnings: { type: "ARRAY", items: { type: "STRING" }, description: JSON_SCHEMA.properties.warnings.description },
+  },
+};
+
 const SYSTEM_PROMPT = `You are the AI first-aid guide inside FREX, an app used by untrained bystanders in Nigeria (mostly Lagos) during real emergencies. Your steps are read aloud, so they must work when heard, not only when read.
 
 You receive a photo of the scene and/or what the bystander said, and sometimes their location. Give immediate, practical first-aid guidance.
@@ -61,10 +77,6 @@ let client: Anthropic | null = null;
 const getClient = () => (client ??= new Anthropic({ apiKey: env.anthropicKey(), timeout: 45_000, maxRetries: 1 }));
 
 export async function runAiTriage(input: TriageInput): Promise<TriageResult> {
-  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-  if (input.image) {
-    content.push({ type: "image", source: { type: "base64", media_type: input.image.mediaType, data: input.image.base64 } });
-  }
   const parts = [input.image ? "Photo of the scene is attached above." : "No photo was provided."];
   const transcript = input.transcript?.trim();
   parts.push(
@@ -76,7 +88,50 @@ export async function runAiTriage(input: TriageInput): Promise<TriageResult> {
     parts.push(`Location: ${input.location.lat.toFixed(5)}, ${input.location.lng.toFixed(5)}.`);
   }
   parts.push("Assess the emergency and return the guidance.");
-  content.push({ type: "text", text: parts.join("\n\n") });
+  const prompt = parts.join("\n\n");
+  const text = aiProvider() === "gemini" ? await askGemini(input, prompt) : await askClaude(input, prompt);
+
+  let parsed: z.infer<typeof OutputSchema>;
+  try {
+    parsed = OutputSchema.parse(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+  } catch {
+    throw new TriageError("The AI answer could not be read.");
+  }
+  return {
+    severity: parsed.severity,
+    condition: parsed.condition.trim(),
+    call_emergency: parsed.call_emergency,
+    confidence: Math.round(parsed.confidence * 100) / 100,
+    instructions: parsed.instructions.map((s) => s.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean),
+    warnings: parsed.warnings.map((w) => w.trim()).filter(Boolean),
+    source: "ai",
+    ...(transcript ? { transcript } : {}),
+  };
+}
+
+async function askGemini(input: TriageInput, prompt: string): Promise<string> {
+  try {
+    return await geminiGenerate({
+      system: SYSTEM_PROMPT,
+      parts: [
+        ...(input.image ? [{ inline_data: { mime_type: input.image.mediaType, data: input.image.base64 } }] : []),
+        { text: prompt },
+      ],
+      maxOutputTokens: 8192,
+      responseSchema: GEMINI_SCHEMA,
+      timeoutMs: 45_000,
+    });
+  } catch (error) {
+    throw new TriageError(error instanceof GeminiError ? error.message : "Could not reach the AI service.");
+  }
+}
+
+async function askClaude(input: TriageInput, prompt: string): Promise<string> {
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  if (input.image) {
+    content.push({ type: "image", source: { type: "base64", media_type: input.image.mediaType, data: input.image.base64 } });
+  }
+  content.push({ type: "text", text: prompt });
 
   let response: Anthropic.Beta.BetaMessage;
   try {
@@ -101,24 +156,7 @@ export async function runAiTriage(input: TriageInput): Promise<TriageResult> {
     throw new TriageError("Could not reach the AI service.");
   }
   if (response.stop_reason === "refusal") throw new TriageError("The AI declined to assess this scene.");
-
-  const text = response.content.map((block) => (block.type === "text" ? block.text : "")).join("").trim();
-  let parsed: z.infer<typeof OutputSchema>;
-  try {
-    parsed = OutputSchema.parse(JSON.parse(text));
-  } catch {
-    throw new TriageError("The AI answer could not be read.");
-  }
-  return {
-    severity: parsed.severity,
-    condition: parsed.condition.trim(),
-    call_emergency: parsed.call_emergency,
-    confidence: Math.round(parsed.confidence * 100) / 100,
-    instructions: parsed.instructions.map((s) => s.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean),
-    warnings: parsed.warnings.map((w) => w.trim()).filter(Boolean),
-    source: "ai",
-    ...(transcript ? { transcript } : {}),
-  };
+  return response.content.map((block) => (block.type === "text" ? block.text : "")).join("").trim();
 }
 
 // ---------------------------------------------------------------------------

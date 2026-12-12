@@ -8,6 +8,9 @@
 const read = (name: string) => process.env[name]?.trim() || "";
 
 export const env = {
+  // Google Gemini (free tier) is used for AI answers when its key is set.
+  geminiKey: () => read("GEMINI_API_KEY"),
+  geminiModel: () => read("GEMINI_MODEL") || "gemini-flash-latest",
   anthropicKey: () => read("ANTHROPIC_API_KEY"),
   anthropicModel: () => read("ANTHROPIC_MODEL") || "claude-opus-5-5",
   openaiKey: () => read("OPENAI_API_KEY"),
@@ -25,7 +28,7 @@ export const env = {
 
 export function integrations() {
   return {
-    ai: Boolean(env.anthropicKey()),
+    ai: Boolean(env.geminiKey() || env.anthropicKey()),
     transcription: Boolean(env.openaiKey()),
     sms: Boolean(env.twilioSid() && env.twilioToken() && env.twilioFrom()),
     supabase: Boolean(env.supabaseUrl() && env.supabaseAnonKey() && env.supabaseServiceKey()),
@@ -33,6 +36,21 @@ export function integrations() {
 }
 
 /** True on serverless hosts (Vercel), where in-memory state is not shared. */
+/** Which AI answers live questions: Gemini first, then Claude, else demo. */
+export function aiProvider(): "gemini" | "anthropic" | null {
+  if (env.geminiKey()) return "gemini";
+  if (env.anthropicKey()) return "anthropic";
+  return null;
+}
+
+/** Model name shown in settings. */
+export function aiModelName() {
+  const provider = aiProvider();
+  if (provider === "gemini") return env.geminiModel();
+  if (provider === "anthropic") return env.anthropicModel();
+  return "demo";
+}
+
 export function isServerless() {
   return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 }
