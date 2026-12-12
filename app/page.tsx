@@ -25,9 +25,12 @@ export default function Home() {
       <section className="hero hero-only">
         <div className="hero-copy enter">
           <h1 className="display">
-            Someone collapsed? I&rsquo;ll <em className="mark">talk you through</em> it.
+            Need help? Let me <em className="mark">guide you through</em> it.
           </h1>
-          <p className="lead">No training needed. FREX speaks every step, gets 767 called and alerts trained volunteers nearby.</p>
+          <p className="lead">
+            A collapse, an accident or danger nearby. No training needed: FREX guides you step by step, gets 767 called and alerts trained
+            volunteers nearby.
+          </p>
         </div>
 
         <svg className="ecg" viewBox="0 0 600 70" preserveAspectRatio="none" aria-hidden>
