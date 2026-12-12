@@ -1,7 +1,8 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { voiceIdFor } from "@/lib/voice-lines";
+import { nativeVoiceId, type VoiceLang } from "@/lib/native-voice";
 
 /**
  * Voice-first helpers. All of it runs in the browser with no key:
@@ -45,6 +46,12 @@ const buffers = new Map<string, Promise<AudioBuffer | null>>();
 let currentSource: AudioBufferSourceNode | null = null;
 let currentDone: (() => void) | null = null;
 let speakToken = 0;
+let voiceLang: VoiceLang = "en";
+
+/** Language FREX speaks its fixed lines in. Lines without a native recording stay English. */
+export function setVoiceLang(lang: VoiceLang) {
+  voiceLang = lang;
+}
 
 /** Which lines have a recording. Null means "unknown, probe for .mp3". */
 export function loadRecordings(force = false) {
@@ -88,7 +95,10 @@ function bufferFor(id: string): Promise<AudioBuffer | null> {
 export function preloadLines(texts: string[]) {
   for (const text of texts) {
     const id = voiceIdFor(text);
-    if (id) void bufferFor(id);
+    if (!id) continue;
+    const native = nativeVoiceId(voiceLang, id);
+    if (native) void bufferFor(native);
+    void bufferFor(id);
   }
 }
 
@@ -128,6 +138,12 @@ export async function speak(text: string, rate = 1): Promise<void> {
   stopSpeaking();
   const token = ++speakToken;
   const id = voiceIdFor(text);
+  const native = id ? nativeVoiceId(voiceLang, id) : null;
+  if (native) {
+    const buffer = await bufferFor(native);
+    if (token !== speakToken) return;
+    if (buffer) return playBuffer(buffer, token);
+  }
   if (id) {
     const buffer = await bufferFor(id);
     if (token !== speakToken) return;

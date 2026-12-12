@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { VoiceLang } from "@/lib/native-voice";
 
 export interface Contact {
   name: string;
@@ -12,6 +13,7 @@ export interface Prefs {
   voice: boolean;
   listen: boolean;
   speechRate: number;
+  voiceLang: VoiceLang;
   largeText: boolean;
   highContrast: boolean;
   simulateResponders: boolean;
@@ -25,6 +27,7 @@ export const DEFAULT_PREFS: Prefs = {
   voice: true,
   listen: true,
   speechRate: 1,
+  voiceLang: "en",
   largeText: false,
   highContrast: false,
   simulateResponders: true,

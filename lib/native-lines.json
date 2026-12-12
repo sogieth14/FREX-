@@ -1,0 +1,97 @@
+{
+  "_note": "DRAFT translations written by Claude. A native speaker must check every line before real use. After editing, run: node scripts/make-native-voice.mjs",
+  "languages": {
+    "yo": {
+      "name": "Yoruba",
+      "spitchLanguage": "yo",
+      "voice": "funmi",
+      "lines": {
+        "step-01-safety": "Fọkàn balẹ̀, màá tọ́ ọ sọ́nà. Lákọ̀ọ́kọ́, wo àyíká rẹ. Ṣé ó dára láti sún mọ́? Ṣọ́ra fún ọkọ̀, iná, tàbí wáyà iná mànàmáná. Sọ bẹ́ẹ̀ni nígbà tí ó bá dára.",
+        "step-02-response": "Kúnlẹ̀ lẹ́gbẹ̀ẹ́ rẹ̀. Tẹ èjìká rẹ̀ méjèèjì dáadáa, kí o sì pariwo: ṣé o wà dáadáa? Ṣé ó dáhùn tàbí ó mira? Sọ bẹ́ẹ̀ni tàbí bẹ́ẹ̀kọ́.",
+        "step-03-responsive": "Ó dára. Jẹ́ kí ó dúró jẹ́ẹ́, kí o sì máa bá a sọ̀rọ̀. Bi í ohun tó ṣẹlẹ̀ àti bóyá ó ń dun ún. Tí ara rẹ̀ kò bá yá rárá, pe 767. Tí kò bá dáhùn mọ́, sọ fún mi.",
+        "step-04-call": "Pe ọkọ̀ aláìsàn báyìí lórí 767, kí o sì tan ẹ̀rọ agbóhùnsókè fóònù. Tí ẹnìkan bá wà nítòsí rẹ, tọ́ka sí i kí o sọ fún un pé kí ó pè. Mo ti tún kéde fún àwọn olùrànlọ́wọ́ FREX tó súnmọ́ jùlọ. Sọ parí nígbà tí o bá ti pè.",
+        "step-05-breathing": "Gbé orí rẹ̀ sẹ́yìn kí o sì gbé àgbọ̀n rẹ̀ sókè. Wo àyà rẹ̀, kí o sì fetí sí ẹnu rẹ̀ fún ìṣẹ́jú-àáyá mẹ́wàá. Ṣé ó ń mí dáadáa? Mímí-ìrora kò kà. Sọ ó ń mí, tàbí kò mí.",
+        "step-06-hands": "Bẹ̀rẹ̀ CPR. Fi ìpìlẹ̀ àtẹ́lẹwọ́ kan sí àárín àyà rẹ̀, fi ọwọ́ kejì lé e lórí, kí o sì na apá rẹ tààrà. Kí èjìká rẹ wà lókè ọwọ́ rẹ. Sọ bẹ̀rẹ̀ nígbà tí o bá ṣetán.",
+        "step-07-cpr": "Tẹ̀ ẹ́ mọ́lẹ̀ dáadáa, bíi sẹ̀ntímítà márùn-ún, kí o sì jẹ́ kí àyà padà sókè. Tẹ̀lé ìlù mi. Má ṣe dúró.",
+        "step-08-recovery": "Yí i padà sí ẹ̀gbẹ́ rẹ̀, kí orúnkún òkè tẹ̀, kí orí rẹ̀ sì tẹ̀ sẹ́yìn kí ọ̀nà èémí lè ṣí. Máa ṣàyẹ̀wò mímí rẹ̀. Tí ó bá dáwọ́ dúró, sọ fún mi kí o sì tún bẹ̀rẹ̀ CPR.",
+        "step-09-handover": "O ṣeun gan-an. O ṣe ohun tó tọ́. Fi àkópọ̀ yìí han òṣìṣẹ́ ọkọ̀ aláìsàn tàbí olùrànlọ́wọ́.",
+        "volunteer-coming": "Ìròyìn ayọ̀. Olùrànlọ́wọ́ FREX kan ti gbà, ó sì ń bọ̀. Máa bá a lọ.",
+        "cpr-1": "Ó dára. Tẹ̀ ẹ́ dáadáa kí o sì yára. Jẹ́ kí àyà padà sókè.",
+        "cpr-2": "O ń ṣe dáadáa. Máa bá a lọ.",
+        "cpr-3": "Ìṣẹ́jú kan. Na apá rẹ tààrà.",
+        "cpr-4": "Tẹ̀lé ìlù náà. Ìrànlọ́wọ́ ń bọ̀.",
+        "cpr-5": "Ìṣẹ́jú méjì. Tí ẹnìkan bá lè gbà á, ẹ pààrọ̀ báyìí. Má ṣe dúró ju ìṣẹ́jú-àáyá díẹ̀ lọ.",
+        "call-now": "Pe 767 tàbí 112 báyìí."
+      }
+    },
+    "ha": {
+      "name": "Hausa",
+      "spitchLanguage": "ha",
+      "voice": "zainab",
+      "lines": {
+        "step-01-safety": "Ka natsu, zan yi maka jagora. Da farko, duba kewaye. Shin babu hatsari idan ka matso? Ka kula da motoci, wuta, ko wayoyin lantarki. Ka ce eh idan babu hatsari.",
+        "step-02-response": "Ka durƙusa kusa da shi. Ka taɓa kafaɗunsa biyu da ƙarfi, ka yi ihu: kana lafiya? Yana amsawa ko yana motsi? Ka ce eh ko a'a.",
+        "step-03-responsive": "Da kyau. Ka bar shi ya kwanta shiru, kuma ka yi masa magana. Ka tambaye shi abin da ya faru da ko yana jin zafi. Idan yana cikin mummunan hali, kira 767. Idan ya daina amsawa, ka gaya mini.",
+        "step-04-call": "Kira motar asibiti yanzu a lamba 767, kuma ka saka wayar a lasifika. Idan akwai wani kusa da kai, nuna shi ka ce masa ya kira. Na kuma sanar da masu agajin FREX mafi kusa. Ka ce na gama idan ka kira.",
+        "step-05-breathing": "Ka karkatar da kansa baya ka ɗaga haɓarsa. Ka duba ƙirjinsa, ka saurari bakinsa, har na daƙiƙa goma. Yana numfashi daidai? Haki ba numfashi ba ne. Ka ce yana numfashi, ko baya numfashi.",
+        "step-06-hands": "Fara CPR. Ka ɗora tafin hannu ɗaya a tsakiyar ƙirjinsa, ka ɗora ɗayan hannun a kai, ka miƙe gwiwar hannunka. Kafaɗunka su kasance a saman hannayenka. Ka ce fara idan ka shirya.",
+        "step-07-cpr": "Ka danna ƙasa da ƙarfi, kamar santimita biyar, ka bar ƙirjin ya dawo sama. Bi bugun da nake yi. Kada ka tsaya.",
+        "step-08-recovery": "Ka juya shi gefe, gwiwar ƙafar sama a lanƙwashe, kansa a karkace baya don hanyar numfashi ta kasance a buɗe. Ka ci gaba da duba numfashinsa. Idan ya tsaya, ka gaya mini ka sake fara CPR.",
+        "step-09-handover": "Madalla. Ka yi abin da ya dace. Nuna wannan taƙaitaccen bayani ga ma'aikacin motar asibiti ko mai agaji.",
+        "volunteer-coming": "Albishir. Wani mai agajin FREX ya amince kuma yana kan hanya. Ka ci gaba.",
+        "cpr-1": "Da kyau. Danna da ƙarfi da sauri. Ka bar ƙirjin ya dawo sama.",
+        "cpr-2": "Kana yi da kyau. Ka ci gaba.",
+        "cpr-3": "Minti ɗaya. Ka miƙe hannayenka.",
+        "cpr-4": "Bi bugun. Taimako yana zuwa.",
+        "cpr-5": "Minti biyu. Idan wani zai iya karɓa, ku canza yanzu. Kada ku tsaya fiye da 'yan daƙiƙoƙi.",
+        "call-now": "Kira 767 ko 112 yanzu."
+      }
+    },
+    "ig": {
+      "name": "Igbo",
+      "spitchLanguage": "ig",
+      "voice": "ngozi",
+      "lines": {
+        "step-01-safety": "Dị jụụ, aga m eduzi gị. Nke mbụ, lee gburugburu. Ọ dị mma ịbịaru nso? Lezie anya maka ụgbọ ala, ọkụ, ma ọ bụ waya ọkụ eletrik. Kwuo ee mgbe ọ dị mma.",
+        "step-02-response": "Gbuo ikpere n'akụkụ ya. Kụọ ubu ya abụọ nke ọma, tie mkpu: ị dị mma? Ọ na-aza ma ọ bụ na-emegharị ahụ? Kwuo ee ma ọ bụ mba.",
+        "step-03-responsive": "Ọ dị mma. Mee ka ọ nọrọ jụụ, ma gwa ya okwu. Jụọ ya ihe mere na ma ọ na-enwe mgbu. Ọ bụrụ na ọ dị ya njọ nke ukwuu, kpọọ 767. Ọ bụrụ na ọ kwụsị ịza, gwa m.",
+        "step-04-call": "Kpọọ ụgbọ ndị ọrịa ugbu a na 767, ma tinye ekwentị na spika. Ọ bụrụ na onye nọ gị nso, tụọ ya aka ma gwa ya ka ọ kpọọ. Agwakwala m ndị nnyemaka FREX kacha nso. Kwuo emechaala m mgbe ị kpọchara.",
+        "step-05-breathing": "Hulata isi ya azụ ma welie agba ya elu. Lee obi ya anya, ma gee ntị n'ọnụ ya, ruo sekọnd iri. Ọ na-eku ume nke ọma? Ịgbọ ume esighi ike agụghị. Kwuo ọ na-eku ume, ma ọ bụ ọ naghị eku ume.",
+        "step-06-hands": "Malite CPR. Tinye isi nkwụ aka gị otu n'etiti obi ya, tinye aka nke ọzọ n'elu ya, ma kwụgide ikpere aka gị. Ubu gị kwesịrị ịnọ n'elu aka gị. Kwuo malite mgbe ị dị njikere.",
+        "step-07-cpr": "Pịa ala ike, ihe dị ka sentimita ise, ma hapụ obi ka ọ laghachi elu. Soro ụda m. Akwụsịla.",
+        "step-08-recovery": "Tụgharịa ya n'akụkụ ya, ikpere ụkwụ nke dị n'elu gbagọrọ agbagọ, isi ya hulata azụ ka ụzọ ume nọrọ oghe. Na-elele iku ume ya. Ọ bụrụ na ọ kwụsị, gwa m ma malitekwa CPR ọzọ.",
+        "step-09-handover": "I mere nke ọma. I mere ihe ziri ezi. Gosi onye ọrụ ụgbọ ndị ọrịa ma ọ bụ onye nnyemaka nchịkọta a.",
+        "volunteer-coming": "Ozi ọma. Otu onye nnyemaka FREX anabatala ma na-abịa. Gaa n'ihu.",
+        "cpr-1": "Ọ dị mma. Pịa ike ma ngwa ngwa. Hapụ obi ka ọ laghachi elu.",
+        "cpr-2": "Ị na-eme nke ọma. Gaa n'ihu.",
+        "cpr-3": "Otu nkeji. Kwụgide aka gị.",
+        "cpr-4": "Soro ụda ahụ. Enyemaka na-abịa.",
+        "cpr-5": "Nkeji abụọ. Ọ bụrụ na mmadụ nwere ike ịnara, gbanwee ugbu a. Akwụsịla karịa sekọnd ole na ole.",
+        "call-now": "Kpọọ 767 ma ọ bụ 112 ugbu a."
+      }
+    },
+    "pcm": {
+      "name": "Pidgin",
+      "spitchLanguage": "en",
+      "voice": "kingsley",
+      "lines": {
+        "step-01-safety": "Calm down, I go guide you. First, look around. E safe to go near am? Check for motor, fire, or electric wire. Talk yes when e don safe.",
+        "step-02-response": "Kneel down near am. Tap im two shoulder well well, shout: you dey okay? E dey answer or move? Talk yes or no.",
+        "step-03-responsive": "Good. Make am lie down quiet, dey talk to am. Ask am wetin happen and if body dey pain am. If e no well at all, call 767. If e stop to answer, tell me.",
+        "step-04-call": "Call ambulance now for 767, put the phone for speaker. If person dey near you, point am, tell am make e call. I don already alert the FREX responders wey near pass. Talk done when you don call.",
+        "step-05-breathing": "Tilt im head back, lift im chin. Look im chest, put ear near im mouth, reach ten seconds. E dey breathe well? Gasping no count. Talk e dey breathe, or e no dey breathe.",
+        "step-06-hands": "Start CPR. Put the bottom of one hand for middle of im chest, put the other hand on top, lock your elbow. Make your shoulder dey on top your hand. Talk start when you ready.",
+        "step-07-cpr": "Press down hard, like five centimetre, make the chest come back up. Follow my beat. No stop.",
+        "step-08-recovery": "Turn am put for im side, bend the knee wey dey on top, tilt im head back make air pass well. Dey check im breathing. If e stop, tell me, start CPR again.",
+        "step-09-handover": "Well done. You do the correct thing. Show this summary to the paramedic or responder.",
+        "volunteer-coming": "Good news. One FREX volunteer don accept, e dey come. Continue.",
+        "cpr-1": "Good. Press am hard, press am fast. Make the chest come back up.",
+        "cpr-2": "You dey try well. Continue.",
+        "cpr-3": "One minute. Make your hand straight.",
+        "cpr-4": "Follow the beat. Help dey come.",
+        "cpr-5": "Two minutes. If person fit take over, change now. No stop pass small seconds.",
+        "call-now": "Call 767 or 112 now."
+      }
+    }
+  }
+}

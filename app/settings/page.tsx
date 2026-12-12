@@ -8,7 +8,9 @@ import { Page } from "@/components/Nav";
 import { useConfig } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { LINES } from "@/lib/voice-lines";
-import { speak, sttSupported, ttsSupported, unlockAudio } from "@/lib/client/voice";
+import { STEPS } from "@/lib/scenario";
+import { VOICE_LANGS, type VoiceLang } from "@/lib/native-voice";
+import { setVoiceLang, speak, sttSupported, ttsSupported, unlockAudio } from "@/lib/client/voice";
 
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -46,6 +48,28 @@ export default function SettingsPage() {
           onChange={(v) => update({ listen: v })}
         />
         <label className="field">
+          Language FREX speaks in
+          <select
+            value={prefs.voiceLang}
+            onChange={(e) => {
+              const lang = e.target.value as VoiceLang;
+              setVoiceLang(lang);
+              update({ voiceLang: lang });
+            }}
+          >
+            {VOICE_LANGS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {prefs.voiceLang !== "en" && (
+          <p className="note note-plain">
+            The collapse and CPR steps are spoken in this language; the screen stays in English. These translations are drafts waiting for a native speaker&rsquo;s check.
+          </p>
+        )}
+        <label className="field">
           Browser voice speed: {prefs.speechRate.toFixed(1)}×
           <input
             type="range"
@@ -61,7 +85,7 @@ export default function SettingsPage() {
             className="btn btn-dark btn-center"
             onClick={() => {
               unlockAudio();
-              void speak(LINES.voiceTest, prefs.speechRate);
+              void speak(prefs.voiceLang === "en" ? LINES.voiceTest : STEPS.cpr.say, prefs.speechRate);
             }}
             disabled={!support.tts}
           >
