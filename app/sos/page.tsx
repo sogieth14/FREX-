@@ -14,12 +14,14 @@ import {
   ScanEye,
   TriangleAlert,
   Upload,
+  User,
+  Users,
   WifiOff,
 } from "lucide-react";
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { InstructionClip } from "@/components/InstructionClip";
 import { AutoSos } from "@/components/AutoSos";
-import { isNativeApp } from "@/lib/client/native";
+import { isNativeApp, nativeLocate } from "@/lib/client/native";
 import { Page } from "@/components/Nav";
 import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
 import { usePrefs } from "@/lib/client/prefs";
@@ -29,8 +31,11 @@ import type { Severity } from "@/lib/types";
 const MAX_SECONDS = 8;
 const MAX_CLIPS = 3;
 const BUDGET = 3.8 * 1024 * 1024;
+/** Seconds to answer "Who needs help?" before FREX assumes it is the user. */
+const ASK_SECONDS = 10;
 
-type Stage = "camera" | "analysing" | "retake" | "picker" | "steps";
+type Who = "me" | "other";
+type Stage = "who" | "me" | "camera" | "analysing" | "retake" | "picker" | "steps";
 
 interface Shot {
   blob: Blob;
@@ -50,9 +55,12 @@ interface AiAnswer {
   warnings: string[];
 }
 
-function pickMime() {
+function pickMime(withAudio = false) {
   if (typeof MediaRecorder === "undefined") return "";
-  for (const t of ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp8", "video/webm"]) {
+  const types = withAudio
+    ? ["video/mp4;codecs=avc1,mp4a.40.2", "video/webm;codecs=vp8,opus", "video/mp4", "video/webm"]
+    : ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp8", "video/webm"];
+  for (const t of types) {
     if (MediaRecorder.isTypeSupported(t)) return t;
   }
   return "";
@@ -101,7 +109,9 @@ async function shrinkImage(file: Blob): Promise<Blob> {
 
 export default function SosPage() {
   const { prefs } = usePrefs();
-  const [stage, setStage] = useState<Stage>("camera");
+  const [stage, setStage] = useState<Stage>("who");
+  const [who, setWho] = useState<Who | null>(null);
+  const [left, setLeft] = useState(ASK_SECONDS);
   const [shots, setShots] = useState<Shot[]>([]);
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -141,12 +151,35 @@ export default function SosPage() {
     };
   }, []);
 
+  const choose = useCallback((w: Who) => {
+    setWho(w);
+    setStage(w === "me" ? "me" : "camera");
+    vibrate(80);
+  }, []);
+
+  // "Who needs help?" for 10 seconds. No answer means the user needs help.
+  useEffect(() => {
+    if (stage !== "who") return;
+    vibrate([200, 100, 200]);
+    if (isNativeApp()) void nativeLocate(9000); // warm up GPS while they decide
+    const started = Date.now();
+    const t = setInterval(() => {
+      const remaining = ASK_SECONDS - Math.floor((Date.now() - started) / 1000);
+      setLeft(Math.max(0, remaining));
+      if (remaining <= 0) {
+        clearInterval(t);
+        choose("me");
+      }
+    }, 250);
+    return () => clearInterval(t);
+  }, [stage, choose]);
+
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
   }, []);
 
-  // The camera opens as soon as SOS is pressed.
+  // "Someone else": camera and microphone open to record the scene.
   useEffect(() => {
     if (stage !== "camera") return;
     let cancelled = false;
@@ -156,10 +189,11 @@ export default function SosPage() {
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } },
-          audio: false,
-        });
+        const video = { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } };
+        // Sound helps (shouting, what people say), but film anyway if the microphone is refused.
+        const stream = await navigator.mediaDevices
+          .getUserMedia({ video, audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
+          .catch(() => navigator.mediaDevices.getUserMedia({ video, audio: false }));
         if (cancelled) return stream.getTracks().forEach((t) => t.stop());
         streamRef.current = stream;
         if (videoRef.current) {
@@ -242,8 +276,9 @@ export default function SosPage() {
   const record = () => {
     const stream = streamRef.current;
     if (!stream || recording) return;
-    const mimeType = pickMime();
-    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 450_000 });
+    const withAudio = stream.getAudioTracks().length > 0;
+    const mimeType = pickMime(withAudio);
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 450_000, ...(withAudio ? { audioBitsPerSecond: 32_000 } : {}) });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onstop = () => {
@@ -303,10 +338,12 @@ export default function SosPage() {
   };
 
   const conditionText = answer?.condition ?? (picked.length ? picked.map((id) => CONDITIONS[id].label).join(", ") : undefined);
+  const whoText = who === "me" ? "I need help myself." : who === "other" ? "I am with someone who is hurt." : "";
+  const smsText = [whoText, conditionText].filter(Boolean).join(" ");
   const sms = prefs.contacts.length
     ? smsLink(
         prefs.contacts.map((c) => c.phone),
-        sosMessage({ name: prefs.name, condition: conditionText, lat: position?.lat, lng: position?.lng, accuracy: position?.accuracy }),
+        sosMessage({ name: prefs.name, condition: smsText, lat: position?.lat, lng: position?.lng, accuracy: position?.accuracy }),
       )
     : null;
   const canAdd = shots.length < MAX_CLIPS && sizeOf(shots) < BUDGET - 600_000;
@@ -314,9 +351,36 @@ export default function SosPage() {
 
   return (
     <Page title="SOS">
+      {stage === "who" && (
+        <section className="who enter" aria-labelledby="who-q">
+          <h1 id="who-q" className="who-q">
+            Who needs help?
+          </h1>
+          <div className="who-grid">
+            <button className="who-btn who-me" onClick={() => choose("me")}>
+              <User aria-hidden />
+              <strong>Me</strong>
+              <small>Myself</small>
+            </button>
+            <button className="who-btn who-other" onClick={() => choose("other")}>
+              <Users aria-hidden />
+              <strong>Someone else</strong>
+              <small>Film the scene</small>
+            </button>
+          </div>
+          <div className="who-bar" aria-hidden>
+            <i />
+          </div>
+          <p className="who-timer" aria-live="polite">
+            No answer in {left}s and FREX will treat it as you.
+          </p>
+        </section>
+      )}
+
+      {stage !== "who" && (
       <section className="sos-top">
         <CallButtons compact />
-        <AutoSos />
+        <AutoSos condition={whoText} />
         {native ? null : sms ? (
           <a className="btn btn-dark btn-sm sos-sms" href={sms}>
             <span className="btn-text">
@@ -333,8 +397,38 @@ export default function SosPage() {
           </Link>
         )}
       </section>
+      )}
 
-      {!online && stage !== "steps" && (
+      {stage === "me" && (
+        <section className="stack enter">
+          <h1 className="sos-head">Help is coming</h1>
+          <p className="lead">
+            {native
+              ? "FREX is texting your emergency contacts your location now."
+              : prefs.contacts.length
+                ? "Tap \u201cText my contacts\u201d above to send them your location."
+                : "Call 767 or 112 above."}{" "}
+            Stay where you are if it&rsquo;s safe, and keep your phone with you.
+          </p>
+          <button className="btn btn-light" onClick={() => { setFallbackReason("Tap what is wrong with you."); setStage("picker"); }}>
+            <span className="btn-text">
+              Show me what to do
+              <small>First-aid steps for yourself, saved on this phone</small>
+            </span>
+            <span className="btn-ico" aria-hidden>
+              <ListChecks />
+            </span>
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => choose("other")}>
+            <span className="btn-text">It&rsquo;s someone else, film the scene</span>
+            <span className="btn-ico" aria-hidden>
+              <Camera />
+            </span>
+          </button>
+        </section>
+      )}
+
+      {!online && stage !== "steps" && stage !== "who" && (
         <p className="note note-plain">
           <WifiOff aria-hidden />
           No connection. Calls and texts still work, and FREX&rsquo;s steps are saved on this phone.
@@ -344,7 +438,7 @@ export default function SosPage() {
       {stage === "camera" && (
         <section className="stack enter">
           <h1 className="sos-head">Film the scene</h1>
-          <p className="lead">Up to {MAX_SECONDS} seconds. Shaky is fine. Show the person and any injury.</p>
+          <p className="lead">Up to {MAX_SECONDS} seconds, with sound. Shaky is fine. Show the person and any injury, and say what happened.</p>
           {!cameraError ? (
             <div className={`cam ${recording ? "cam-rec" : ""}`}>
               <video ref={videoRef} playsInline muted autoPlay aria-label="Camera preview" />

@@ -7,6 +7,9 @@ import { Page } from "@/components/Nav";
 import { usePrefs } from "@/lib/client/prefs";
 import { isNativeApp, nativePermissions } from "@/lib/client/native";
 
+/** Registration needs exactly this many emergency contacts. */
+const REQUIRED_CONTACTS = 5;
+
 type Perm = "granted" | "denied" | "prompt" | "prompt-with-rationale" | "unknown";
 
 /**
@@ -39,8 +42,13 @@ export default function SetupPage() {
 
   const addContact = () => {
     const phone = cPhone.trim();
-    if (!cName.trim() || phone.replace(/\D/g, "").length < 7) {
+    const digits = phone.replace(/\D/g, "");
+    if (!cName.trim() || digits.length < 7) {
       setError("Enter a name and a full phone number.");
+      return;
+    }
+    if (prefs.contacts.some((c) => c.phone.replace(/\D/g, "").slice(-10) === digits.slice(-10))) {
+      setError("That number is already on your list. Add a different person.");
       return;
     }
     update({ contacts: [...prefs.contacts, { name: cName.trim(), phone }] });
@@ -61,7 +69,12 @@ export default function SetupPage() {
     );
   };
 
+  const missing = REQUIRED_CONTACTS - prefs.contacts.length;
   const finish = () => {
+    if (missing > 0) {
+      setError(`Add ${missing} more emergency contact${missing === 1 ? "" : "s"}. FREX needs ${REQUIRED_CONTACTS}.`);
+      return;
+    }
     update({ name: name.trim(), onboarded: true });
     router.replace("/");
   };
@@ -84,7 +97,9 @@ export default function SetupPage() {
       </section>
 
       <section className="panel">
-        <span className="label">2. Emergency contacts</span>
+        <span className="label">
+          2. Emergency contacts ({prefs.contacts.length} of {REQUIRED_CONTACTS})
+        </span>
         <p className="mute small">
           {native
             ? "When you press SOS, FREX texts them your location straight from your SIM. No data needed, no extra tap."
@@ -104,7 +119,7 @@ export default function SetupPage() {
             ))}
           </ul>
         )}
-        {prefs.contacts.length < 5 && (
+        {prefs.contacts.length < REQUIRED_CONTACTS && (
           <>
             <label className="field">
               Contact name
@@ -165,10 +180,10 @@ export default function SetupPage() {
         )}
       </section>
 
-      <button className="btn btn-red" onClick={finish}>
+      <button className="btn btn-red" onClick={finish} aria-disabled={missing > 0}>
         <span className="btn-text">
-          {prefs.contacts.length ? "Done" : "Skip for now"}
-          <small>You can change all of this in Settings</small>
+          {missing > 0 ? `Add ${missing} more contact${missing === 1 ? "" : "s"} to finish` : "Done"}
+          <small>{missing > 0 ? `FREX needs ${REQUIRED_CONTACTS} emergency contacts` : "You can change all of this in Settings"}</small>
         </span>
         <span className="btn-ico" aria-hidden>
           <ArrowRight />

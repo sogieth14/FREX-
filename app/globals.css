@@ -693,3 +693,20 @@ input[type="range"] { padding: 0; min-height: 44px; background: none; border: 0;
 .perm-list strong { display: block; }
 .perm-list small { color: var(--text-muted); font-size: 0.85rem; }
 .auto-sos { align-items: center; }
+/* SOS: "Who needs help?" */
+.who { min-height: calc(100dvh - 220px); display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 8px 0 20px; }
+.who-q { font-family: var(--font-display, inherit); font-size: clamp(2.6rem, 11vw, 3.6rem); line-height: .95; text-transform: uppercase; margin: 0; text-align: center; }
+.who-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.who-btn { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 16px; align-items: center; text-align: left; min-height: 120px; padding: 18px 22px; border-radius: 24px; border: 0; font: inherit; cursor: pointer; }
+.who-btn svg { grid-row: 1 / span 2; width: 44px; height: 44px; }
+.who-btn strong { font-size: 1.9rem; line-height: 1.05; }
+.who-btn small { font-size: 1rem; opacity: .8; }
+.who-me { background: var(--accent); color: #fff; }
+.who-other { background: var(--surface-3); color: var(--text); }
+.who-btn:active { transform: scale(.98); }
+.who-btn:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.who-bar { height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.who-bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: who-count 10s linear forwards; }
+@keyframes who-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.who-timer { text-align: center; color: var(--text-muted); margin: 0; }
+@media (prefers-reduced-motion: reduce) { .who-bar i { animation: none; } }
