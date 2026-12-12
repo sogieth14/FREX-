@@ -1251,3 +1251,27 @@ button.sm-line, a.sm-line { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .sm-live i, .tone-busy svg { animation: none; } }@media (max-width: 400px) { .sm-top { gap: var(--s-2); } .sm-end { padding: 0 var(--s-3); } .sm-end svg { display: none; } }
 .sm-do { display: grid; gap: var(--s-5); }
 .sm-do[hidden] { display: none; }
+.flow-embedded { min-height: 0; }
+.flow-embedded .flow-main { padding: 0; max-width: none; }
+
+/* ---------- Settings: a short menu, one section per screen ---------- */
+.set-h1 { font-family: var(--font-display); font-size: clamp(2.2rem, 10vw, 3rem); line-height: 1; text-transform: uppercase; margin: 0; }
+.set-menu { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.set-row { display: flex; align-items: center; gap: var(--s-3); min-height: 72px; padding: var(--s-3) var(--s-4); border-radius: var(--r-3); background: var(--surface); color: var(--text); text-decoration: none; }
+.set-row:hover { background: var(--surface-2); }
+.set-ico { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); }
+.set-ico svg { width: 22px; height: 22px; }
+.set-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.set-text strong { font-size: 1.05rem; }
+.set-text small { color: var(--text-muted); font-size: .9rem; }
+.set-chev { flex: none; width: 20px; height: 20px; color: var(--text-dim); }
+.set-back { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 44px; color: var(--text-muted); font-weight: 700; text-decoration: none; justify-self: start; }
+.set-back svg { width: 20px; height: 20px; }
+
+/* ---------- Nearby: one view at a time ---------- */
+.nb-head { display: flex; align-items: center; gap: var(--s-3); }
+.nb-head .set-h1 { flex: 1; }
+.nb-view { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-1); padding: var(--s-1); background: var(--surface); border-radius: var(--pill); }
+.nb-view button { min-height: 44px; border: 0; border-radius: var(--pill); background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
+.nb-view button.on { background: var(--surface-3); color: var(--text); }
+.nb-select { min-height: 48px; }

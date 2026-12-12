@@ -66,7 +66,21 @@ const QUESTION_RE = /^(what|how|why|when|where|should|can|could|is|are|do|does|w
  * handover summary. `practice` runs the same script safely, with rhythm
  * feedback and a short quiz, so people can learn it before the day.
  */
-export function GuidedFlow({ practice = false }: { practice?: boolean }) {
+export function GuidedFlow({
+  practice = false,
+  embedded = false,
+  onDone,
+}: {
+  practice?: boolean;
+  /**
+   * Run inside SOS mode: no header of its own, no second call or texts, and
+   * the SOS alert is reused instead of raising a new one.
+   * The SOS screen already shows who is coming.
+   */
+  embedded?: boolean;
+  /** Embedded: the last step hands back to SOS ("Attended to"). */
+  onDone?: () => void;
+}) {
   const router = useRouter();
   const { prefs, update, ready } = usePrefs();
   const config = useConfig();
@@ -143,6 +157,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
       setAlertNote("Practice: in a real emergency FREX now alerts the 3 nearest trained volunteers, widening from 500 m up to 10 km until someone accepts.");
       return;
     }
+    if (embedded) return; // SOS already alerted nearby responders
     if (raisingRef.current) return;
     raisingRef.current = true;
     const fix = await getLocation();
@@ -163,7 +178,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
       raisingRef.current = false;
       setAlertNote(`Could not alert FREX responders (${(error as Error).message}). Calling 767 is what matters most.`);
     }
-  }, [practice, prefs.name, prefs.simulateResponders, note]);
+  }, [practice, embedded, prefs.name, prefs.simulateResponders, note]);
 
   const call = useCallback(
     (number: "767" | "112", dial = false) => {
@@ -189,6 +204,10 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
       if (option.effect === "startCpr") setCprStart(Date.now());
       if (option.effect === "stopCpr" && cprStart) note(`CPR given for ${Math.max(1, Math.round((Date.now() - cprStart) / 1000))} seconds`);
       if (option.next === "done") {
+        if (embedded) {
+          onDone?.();
+          return;
+        }
         if (incident) void postJson(`/api/incidents/${incident.id}`, { action: "resolve" }).catch(() => undefined);
         router.push("/");
         return;
@@ -197,7 +216,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
       setStepId(option.next);
       setAnswer(null);
     },
-    [step.title, note, raiseAlert, call, cprStart, incident, router],
+    [step.title, note, raiseAlert, call, cprStart, incident, router, embedded, onDone],
   );
 
   // --- Ask FREX --------------------------------------------------------------------------
@@ -307,7 +326,8 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
   const listening = listener.state === "listening";
 
   return (
-    <div className={`flow ${practice ? "flow-practice" : "flow-real"}`}>
+    <div className={`flow ${practice ? "flow-practice" : "flow-real"} ${embedded ? "flow-embedded" : ""}`}>
+      {!embedded && (
       <header className="flow-top">
         <Link href="/" className="icon-btn" onClick={() => stopSpeaking()} aria-label={practice ? "Exit practice" : "Exit"}>
           <X aria-hidden />
@@ -330,6 +350,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
           {voiceOn ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
         </button>
       </header>
+      )}
 
       {practice && (
         <p className="practice-banner">
@@ -338,7 +359,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
       )}
 
       <main className="flow-main" id="main">
-        {!practice && <AutoSos condition="Someone has collapsed." />}
+        {!practice && !embedded && <AutoSos condition="Someone has collapsed." />}
         <div className="stack enter" key={stepId}>
           <div className="step-head">
             <span className={`badge-icon big ${step.icon === "done" ? "green" : "red"}`} aria-hidden>
@@ -372,7 +393,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
         {stepId === "call" && (
           <div className="stack">
             <CallButtons practice={practice} onCall={(n) => call(n)} />
-            {!practice && prefs.contacts.length > 0 && (
+            {!practice && !embedded && prefs.contacts.length > 0 && (
               <button className="btn btn-ghost" onClick={sendSms}>
                 <span className="btn-text">
                   Text my emergency contacts
@@ -514,7 +535,7 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
           </p>
         )}
 
-        {!practice && incident && <DispatchPanel incidentId={incident.id} onAccepted={onAccepted} initiallyOpen={stepId !== "cpr"} />}
+        {!practice && !embedded && incident && <DispatchPanel incidentId={incident.id} onAccepted={onAccepted} initiallyOpen={stepId !== "cpr"} />}
 
         {stepId !== "handover" && (
           <section className="panel voice-dock" aria-label="Talk to FREX">

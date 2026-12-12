@@ -25,6 +25,7 @@ import {
 import { useRouter } from "next/navigation";
 import { Disclaimer } from "@/components/CallButtons";
 import { InstructionClip } from "@/components/InstructionClip";
+import { GuidedFlow } from "@/components/GuidedFlow";
 import { AutoSos, DEMO_PREFIX, type AutoSosState } from "@/components/AutoSos";
 import { SmLine, SosHelp } from "@/components/SosHelp";
 import { getLocation, postJson } from "@/lib/client/live";
@@ -44,7 +45,7 @@ const BUDGET = 3.8 * 1024 * 1024;
 const ASK_SECONDS = 10;
 
 type Who = "me" | "other";
-type Stage = "who" | "me" | "camera" | "analysing" | "retake" | "picker" | "steps";
+type Stage = "who" | "me" | "camera" | "analysing" | "retake" | "picker" | "steps" | "cpr";
 
 interface Shot {
   blob: Blob;
@@ -447,6 +448,19 @@ export default function SosPage() {
     window.scrollTo({ top: 0 });
   };
 
+  // Not breathing: CPR guidance right here in SOS mode, on the same alert (no second one).
+  const startCpr = () => {
+    unlockAudio();
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    stopCamera();
+    tell({ condition: `${prefs.demoMode ? "[DEMO] " : ""}Person not breathing or not waking up. Bystander giving CPR, guided by FREX.`, severity: "Critical" });
+    setPicked((p) => (p.includes("not_breathing" as ConditionId) ? p : [...p, "not_breathing" as ConditionId]));
+    setStage("cpr");
+    setTab("do");
+    haptic("step");
+    window.scrollTo({ top: 0 });
+  };
+
   const academyUnit = picked.map((id) => UNIT_FOR_CONDITION[id]).find(Boolean);
   const conditionText = answer?.condition ?? (picked.length ? picked.map((id) => CONDITIONS[id].label).join(", ") : undefined);
   const whoText = who === "me" ? "I need help myself." : who === "other" ? "I am with someone who is hurt." : "";
@@ -699,7 +713,7 @@ export default function SosPage() {
                 {stage === "camera" && (
                   <section className="sm-stage enter">
                     <h1 className="sm-title">Film the scene</h1>
-                    <Link href="/emergency" className="btn btn-red btn-sm" onClick={() => unlockAudio()}>
+                    <button className="btn btn-red btn-sm" onClick={startCpr}>
                       <span className="btn-text">
                         Not breathing or not waking up?
                         <small>Skip filming. Start CPR guidance now.</small>
@@ -707,7 +721,7 @@ export default function SosPage() {
                       <span className="btn-ico" aria-hidden>
                         <HeartPulse />
                       </span>
-                    </Link>
+                    </button>
                     <p className="sm-lead">Up to {MAX_SECONDS} seconds. Show the person and the injury, and say what happened.</p>
                     {!cameraError ? (
                       <div className={`cam ${recording ? "cam-rec" : ""}`}>
@@ -852,6 +866,12 @@ export default function SosPage() {
                         </span>
                       </button>
                     </div>
+                  </section>
+                )}
+
+                {stage === "cpr" && (
+                  <section className="sm-stage sm-cpr enter" aria-label="CPR guidance">
+                    <GuidedFlow embedded onDone={() => setEnding(true)} />
                   </section>
                 )}
 

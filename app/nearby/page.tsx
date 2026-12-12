@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Ambulance, Flame, Hospital, LocateFixed, Navigation, Phone, Pill, RefreshCw, Siren, Stethoscope } from "lucide-react";
-import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { LiveMap, type MapMarker } from "@/components/LiveMap";
 import { Page } from "@/components/Nav";
 import { getLocation } from "@/lib/client/live";
@@ -75,16 +74,18 @@ export default function NearbyPage() {
     ];
   }, [here, shown]);
 
+  const [view, setView] = useState<"list" | "map">("list");
+  const [all, setAll] = useState(false);
+  const listed = all ? shown : shown.slice(0, 8);
+
   return (
     <Page title="Nearby">
-      <section className="hero-copy">
-        <h1 className="display">
-          Help <em className="mark">near you</em>.
-        </h1>
-        <p className="lead">Real hospitals, pharmacies, police and fire stations within 3 km, from OpenStreetMap.</p>
-      </section>
-
-      <CallButtons compact />
+      <div className="nb-head">
+        <h1 className="set-h1">Nearby help</h1>
+        <button type="button" className="icon-btn" onClick={() => void load()} disabled={loading} aria-label={loading ? "Looking" : "Look again"}>
+          <RefreshCw aria-hidden size={20} />
+        </button>
+      </div>
 
       {here?.approximate && (
         <p className="note note-plain">
@@ -112,56 +113,73 @@ export default function NearbyPage() {
         </section>
       )}
 
-      {here && <LiveMap center={here} markers={markers} radiusM={3000} height={240} label="Map of nearby help" />}
-
-      <div className="chips" role="group" aria-label="Show">
-        {FILTERS.map((f) => (
-          <button key={f.id} type="button" className={filter === f.id ? "chip chip-on" : "chip"} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-            {f.label}
-          </button>
-        ))}
+      <div className="nb-view" role="tablist" aria-label="Show as">
+        <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => setView("list")}>
+          List
+        </button>
+        <button role="tab" aria-selected={view === "map"} className={view === "map" ? "on" : ""} onClick={() => setView("map")}>
+          Map
+        </button>
       </div>
+
+      <label className="field">
+        Show
+        <select className="nb-select" value={filter} onChange={(e) => { setFilter(e.target.value as typeof filter); setAll(false); }}>
+          {FILTERS.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+      </label>
 
       {loading && !facilities && <p className="dim">Finding places near you…</p>}
       {error && <p className="note note-red">{error} Call 767 or 112 if you need help now.</p>}
       {facilities && !error && shown.length === 0 && <p className="dim">Nothing of this kind is mapped within 3 km.</p>}
 
-      <ul className="place-list">
-        {shown.map((f) => {
-          const Icon = ICONS[f.kind];
-          return (
-            <li key={f.id} className="place">
-              <span className="place-icon" aria-hidden>
-                <Icon size={20} />
-              </span>
-              <span className="row-body">
-                <strong>{f.name}</strong>
-                <small>
-                  {FACILITY_LABELS[f.kind]}, {formatDistance(f.distanceM)}
-                </small>
-              </span>
-              {f.phone && (
-                <a className="icon-btn" href={`tel:${f.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${f.name}`}>
-                  <Phone aria-hidden size={20} />
-                </a>
-              )}
-              {here && (
-                <a className="icon-btn" href={directionsLink(f, here)} target="_blank" rel="noreferrer" aria-label={`Directions to ${f.name}`}>
-                  <Navigation aria-hidden size={20} />
-                </a>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {view === "map" ? (
+        here && <LiveMap center={here} markers={markers} radiusM={3000} height={380} label="Map of nearby help" />
+      ) : (
+        <>
+          <ul className="place-list">
+            {listed.map((f) => {
+              const Icon = ICONS[f.kind];
+              return (
+                <li key={f.id} className="place">
+                  <span className="place-icon" aria-hidden>
+                    <Icon size={20} />
+                  </span>
+                  <span className="row-body">
+                    <strong>{f.name}</strong>
+                    <small>
+                      {FACILITY_LABELS[f.kind]}, {formatDistance(f.distanceM)}
+                    </small>
+                  </span>
+                  {f.phone && (
+                    <a className="icon-btn" href={`tel:${f.phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${f.name}`}>
+                      <Phone aria-hidden size={20} />
+                    </a>
+                  )}
+                  {here && (
+                    <a className="icon-btn" href={directionsLink(f, here)} target="_blank" rel="noreferrer" aria-label={`Directions to ${f.name}`}>
+                      <Navigation aria-hidden size={20} />
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {shown.length > listed.length && (
+            <button type="button" className="btn btn-ghost btn-center" onClick={() => setAll(true)}>
+              <span className="btn-text">Show all {shown.length}</span>
+            </button>
+          )}
+        </>
+      )}
 
-      <button type="button" className="btn btn-ghost btn-center" onClick={() => void load()} disabled={loading}>
-        <RefreshCw aria-hidden size={18} />
-        <span className="btn-text">{loading ? "Looking…" : "Look again"}</span>
-      </button>
-
-      <p className="small dim">Map data from OpenStreetMap contributors. Places may be missing or closed: if someone is seriously ill, call 767 or 112 first.</p>
-      <Disclaimer />
+      <p className="small dim">
+        Within 3 km, from OpenStreetMap. Places may be missing or closed: if someone is seriously ill, press SOS or call 767 or 112 first.
+      </p>
     </Page>
   );
 }

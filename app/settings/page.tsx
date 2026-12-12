@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Brain, Eye, Lock, MapPin, Mic2, Plus, ShieldCheck, Trash2, TriangleAlert, Volume2 } from "lucide-react";
+import { ArrowUpRight, Brain, ChevronLeft, ChevronRight, Eye, Lock, MapPin, Mic2, Plus, ShieldCheck, Siren, Smartphone, Trash2, TriangleAlert, Users, Volume2, type LucideIcon } from "lucide-react";
 import { Disclaimer } from "@/components/CallButtons";
 import { Page } from "@/components/Nav";
 import { InstallPanel } from "@/components/InstallPanel";
@@ -13,6 +13,9 @@ import { LINES } from "@/lib/voice-lines";
 import { STEPS } from "@/lib/scenario";
 import { VOICE_LANGS, type VoiceLang } from "@/lib/native-voice";
 import { setVoiceLang, speak, sttSupported, ttsSupported, unlockAudio } from "@/lib/client/voice";
+
+const SECTIONS = ["sos-mode", "contacts", "voice", "display", "install", "about"] as const;
+type Section = (typeof SECTIONS)[number];
 
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -36,14 +39,66 @@ export default function SettingsPage() {
   const [support, setSupport] = useState({ stt: true, tts: true });
   useEffect(() => setSupport({ stt: sttSupported(), tts: ttsSupported() }), []);
 
+  // One section per screen: the list, then the section the hash names (#contacts, #sos-mode, ...).
+  const [section, setSection] = useState<Section | null>(null);
+  useEffect(() => {
+    const read = () => {
+      const id = window.location.hash.slice(1) as Section;
+      setSection(SECTIONS.includes(id) ? id : null);
+      window.scrollTo({ top: 0 });
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+
   const status = (on: boolean | undefined, live: string, demo: string) => (
     <span className={on ? "pill pill-on" : "pill"}>{on ? live : demo}</span>
   );
 
+  const sections: { id: Section; title: string; sub: string; Icon: LucideIcon }[] = [
+    { id: "sos-mode", title: "When SOS is pressed", sub: prefs.demoMode ? "Demo mode is on: nothing is really called" : `Calls ${prefs.emergencyNumber} for real`, Icon: Siren },
+    { id: "contacts", title: "You and your contacts", sub: prefs.contacts.length ? ` emergency contact${prefs.contacts.length === 1 ? "" : "s"}` : "No emergency contacts yet", Icon: Users },
+    { id: "voice", title: "Voice", sub: prefs.voice ? `Speaks every step, ${VOICE_LANGS.find((l) => l.id === prefs.voiceLang)?.name ?? "English"}` : "Voice is off", Icon: Volume2 },
+    { id: "display", title: "Display and vibration", sub: [prefs.largeText && "Larger text", prefs.highContrast && "High contrast", prefs.haptics !== false && "Vibration on"].filter(Boolean).join(", ") || "Standard", Icon: Eye },
+    { id: "install", title: "Install the app", sub: "Android app, or add FREX to your home screen", Icon: Smartphone },
+    { id: "about", title: "Privacy and how FREX works", sub: "AI, your data, and what is live", Icon: ShieldCheck },
+  ];
+  const open = sections.find((x) => x.id === section);
+
   return (
     <Page title="Settings">
+      {!open ? (
+        <>
+          <h1 className="set-h1">Settings</h1>
+          <ul className="set-menu">
+            {sections.map(({ id, title, sub, Icon }) => (
+              <li key={id}>
+                <a href={`#${id}`} className="set-row">
+                  <span className="set-ico" aria-hidden>
+                    <Icon />
+                  </span>
+                  <span className="set-text">
+                    <strong>{title}</strong>
+                    <small>{sub}</small>
+                  </span>
+                  <ChevronRight aria-hidden className="set-chev" />
+                </a>
+              </li>
+            ))}
+          </ul>
+          <Disclaimer />
+        </>
+      ) : (
+        <>
+          <a href="#" className="set-back" onClick={(e) => { e.preventDefault(); history.pushState(null, "", location.pathname); setSection(null); }}>
+            <ChevronLeft aria-hidden />
+            Settings
+          </a>
+          <h1 className="set-h1">{open.title}</h1>
+          {section === "sos-mode" && (
+            <>
       <section className="panel" id="sos-mode">
-        <span className="label">When SOS is pressed</span>
         <Toggle
           label="Demo mode"
           hint={
@@ -65,9 +120,72 @@ export default function SettingsPage() {
           </select>
         </label>
       </section>
-      <InstallPanel />
       <section className="panel">
-        <span className="label">Voice</span>
+        <span className="label">Demo responders</span>
+        <Toggle
+          label="Add simulated responders to each emergency"
+          hint="Seven pretend volunteers around the scene, so the nearest-responder alert can be shown anywhere. Real on-call responders are always included."
+          checked={prefs.simulateResponders}
+          onChange={(v) => update({ simulateResponders: v })}
+        />
+      </section>
+            </>
+          )}
+          {section === "contacts" && (
+      <section className="panel" id="contacts">
+        <label className="field">
+          Your first name (shown to responders and in texts)
+          <input value={prefs.name} maxLength={40} onChange={(e) => update({ name: e.target.value })} placeholder="Optional" />
+        </label>
+        {prefs.contacts.length > 0 && (
+          <ul className="contacts">
+            {prefs.contacts.map((c, i) => (
+              <li key={`${c.phone}-${i}`}>
+                <span>
+                  {c.name} <span className="mute num">{c.phone}</span>
+                </span>
+                <button
+                  className="icon-btn"
+                  aria-label={`Remove ${c.name}`}
+                  onClick={() => update({ contacts: prefs.contacts.filter((_, j) => j !== i) })}
+                >
+                  <Trash2 aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {prefs.contacts.length < 5 && (
+          <form
+            className="contact-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!contactName.trim() || contactPhone.replace(/\D/g, "").length < 7) return;
+              update({ contacts: [...prefs.contacts, { name: contactName.trim(), phone: contactPhone.trim() }] });
+              setContactName("");
+              setContactPhone("");
+            }}
+          >
+            <input value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder="Name" aria-label="Contact name" />
+            <input
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              placeholder="0803 123 4567"
+              inputMode="tel"
+              aria-label="Contact phone"
+            />
+            <button className="icon-btn on" aria-label="Add contact">
+              <Plus aria-hidden />
+            </button>
+          </form>
+        )}
+        <p className="dim small">
+          {config?.integrations.sms ? "Texts are sent through Twilio." : "No Twilio keys: FREX opens your own SMS app with the message ready."}
+        </p>
+      </section>
+          )}
+          {section === "voice" && (
+      <section className="panel">
         <Toggle label="Speak every step aloud" checked={prefs.voice} onChange={(v) => update({ voice: v })} />
         <Toggle
           label="Listen for spoken answers"
@@ -126,9 +244,9 @@ export default function SettingsPage() {
           </Link>
         </div>
       </section>
-
+          )}
+          {section === "display" && (
       <section className="panel">
-        <span className="label">Display</span>
         <Toggle label="Larger text" checked={prefs.largeText} onChange={(v) => update({ largeText: v })} />
         <Toggle label="High contrast" checked={prefs.highContrast} onChange={(v) => update({ highContrast: v })} />
         <Toggle
@@ -141,86 +259,10 @@ export default function SettingsPage() {
           }}
         />
       </section>
-
-      <section className="panel" id="contacts">
-        <span className="label">You and your emergency contacts</span>
-        <label className="field">
-          Your first name (shown to responders and in texts)
-          <input value={prefs.name} maxLength={40} onChange={(e) => update({ name: e.target.value })} placeholder="Optional" />
-        </label>
-        {prefs.contacts.length > 0 && (
-          <ul className="contacts">
-            {prefs.contacts.map((c, i) => (
-              <li key={`${c.phone}-${i}`}>
-                <span>
-                  {c.name} <span className="mute num">{c.phone}</span>
-                </span>
-                <button
-                  className="icon-btn"
-                  aria-label={`Remove ${c.name}`}
-                  onClick={() => update({ contacts: prefs.contacts.filter((_, j) => j !== i) })}
-                >
-                  <Trash2 aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {prefs.contacts.length < 5 && (
-          <form
-            className="contact-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!contactName.trim() || contactPhone.replace(/\D/g, "").length < 7) return;
-              update({ contacts: [...prefs.contacts, { name: contactName.trim(), phone: contactPhone.trim() }] });
-              setContactName("");
-              setContactPhone("");
-            }}
-          >
-            <input value={contactName} onChange={(e) => setContactName(e.target.value)} placeholder="Name" aria-label="Contact name" />
-            <input
-              value={contactPhone}
-              onChange={(e) => setContactPhone(e.target.value)}
-              placeholder="0803 123 4567"
-              inputMode="tel"
-              aria-label="Contact phone"
-            />
-            <button className="icon-btn on" aria-label="Add contact">
-              <Plus aria-hidden />
-            </button>
-          </form>
-        )}
-        <p className="dim small">
-          {config?.integrations.sms ? "Texts are sent through Twilio." : "No Twilio keys: FREX opens your own SMS app with the message ready."}
-        </p>
-      </section>
-
-      <section className="panel">
-        <span className="label">Demo</span>
-        <Toggle
-          label="Add simulated responders to each emergency"
-          hint="Seven pretend volunteers around the scene, so the nearest-responder alert can be shown anywhere. Real on-call responders are always included."
-          checked={prefs.simulateResponders}
-          onChange={(v) => update({ simulateResponders: v })}
-        />
-      </section>
-
-      <section className="panel">
-        <span className="label">What is live on this server</span>
-        <ul className="status-list">
-          <li>AI guidance and questions {status(config?.integrations.ai, config?.model?.startsWith("gemini") ? "Gemini" : "Claude", "Built-in cards")}</li>
-          <li>Voice notes to text {status(config?.integrations.transcription, "Whisper", "Browser only")}</li>
-          <li>SMS to contacts {status(config?.integrations.sms, "Twilio", "Phone's SMS app")}</li>
-          <li>Responder alerts {status(config?.store === "supabase", "Supabase", "This server (SSE)")}</li>
-        </ul>
-        {config?.hostedWithoutDatabase && (
-          <p className="note">
-            <TriangleAlert aria-hidden />
-            This hosted copy has no Supabase settings, so responder alerts are not shared between phones.
-          </p>
-        )}
-      </section>
-
+          )}
+          {section === "install" && <InstallPanel />}
+          {section === "about" && (
+            <>
       <section className="panel">
         <span className="label">Responsible AI and privacy</span>
         <ul className="plain">
@@ -259,7 +301,25 @@ export default function SettingsPage() {
           </span>
         </Link>
       </section>
-      <Disclaimer />
+      <section className="panel">
+        <span className="label">What is live on this server</span>
+        <ul className="status-list">
+          <li>AI guidance and questions {status(config?.integrations.ai, config?.model?.startsWith("gemini") ? "Gemini" : "Claude", "Built-in cards")}</li>
+          <li>Voice notes to text {status(config?.integrations.transcription, "Whisper", "Browser only")}</li>
+          <li>SMS to contacts {status(config?.integrations.sms, "Twilio", "Phone's SMS app")}</li>
+          <li>Responder alerts {status(config?.store === "supabase", "Supabase", "This server (SSE)")}</li>
+        </ul>
+        {config?.hostedWithoutDatabase && (
+          <p className="note">
+            <TriangleAlert aria-hidden />
+            This hosted copy has no Supabase settings, so responder alerts are not shared between phones.
+          </p>
+        )}
+      </section>
+            </>
+          )}
+        </>
+      )}
     </Page>
   );
 }

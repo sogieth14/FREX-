@@ -178,11 +178,8 @@ export default function ResponderPage() {
       {!onCall ? (
         <>
           <section className="stack enter">
-            <h1 className="display">Be a FREX responder</h1>
-            <p className="lead">
-              When someone collapses near you, FREX alerts the 3 nearest responders first, then widens the search from 500 m up to 10 km
-              until someone accepts.
-            </p>
+            <h1 className="set-h1">Be a FREX responder</h1>
+            <p className="lead">Go on call, and FREX alerts you when someone nearby needs help.</p>
           </section>
           <section className="panel">
             <label className="field">
@@ -221,13 +218,16 @@ export default function ResponderPage() {
                 />
               </label>
             )}
-            <label className="toggle">
-              <span>
-                Use demo location
-                <small>Yaba, Lagos, instead of your GPS. Handy for the demo.</small>
-              </span>
-              <input type="checkbox" checked={demoLocation} onChange={(e) => setDemoLocation(e.target.checked)} />
-            </label>
+            <details className="sm-more">
+              <summary>For demos</summary>
+              <label className="toggle">
+                <span>
+                  Use demo location
+                  <small>Yaba, Lagos, instead of your GPS.</small>
+                </span>
+                <input type="checkbox" checked={demoLocation} onChange={(e) => setDemoLocation(e.target.checked)} />
+              </label>
+            </details>
             <button className="btn btn-red" onClick={goOnCall}>
               <span className="btn-text">Go on call</span>
               <span className="btn-ico" aria-hidden>
@@ -333,13 +333,13 @@ export default function ResponderPage() {
               </span>
               <h2>Waiting for alerts</h2>
               <p className="mute">Keep this page open. Alerts appear here instantly, with sound and vibration.</p>
-              <p className="dim small">Demo: on another device or tab, tap &ldquo;Someone collapsed&rdquo; and answer &ldquo;No response&rdquo;.</p>
+              <p className="dim small">To test: press SOS on another phone or tab.</p>
             </section>
           )}
 
           {rows.length > 0 && (
-            <section className="panel">
-              <span className="label">Recent alerts</span>
+            <details className="panel sm-more">
+              <summary>Recent alerts ({rows.length})</summary>
               <ul className="alert-list">
                 {rows.map((r) => (
                   <li key={r.alert.id} className={`alert-row alert-${r.alert.status}`}>
@@ -352,7 +352,7 @@ export default function ResponderPage() {
                   </li>
                 ))}
               </ul>
-            </section>
+            </details>
           )}
         </>
       )}
