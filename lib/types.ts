@@ -88,7 +88,7 @@ export interface PublicConfig {
   store: "memory" | "supabase";
   supabaseUrl?: string;
   supabaseAnonKey?: string;
-  integrations: { ai: boolean; transcription: boolean; sms: boolean; supabase: boolean };
+  integrations: { ai: boolean; transcription: boolean; sms: boolean; supabase: boolean; maps: boolean };
   model: string;
   alertTimeoutMs: number;
   hostedWithoutDatabase: boolean;

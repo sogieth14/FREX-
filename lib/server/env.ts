@@ -24,6 +24,8 @@ export const env = {
   supabaseUrl: () => read("NEXT_PUBLIC_SUPABASE_URL"),
   supabaseAnonKey: () => read("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   supabaseServiceKey: () => read("SUPABASE_SERVICE_ROLE_KEY"),
+  // Geoapify: map tiles and nearby places. Server-side only (tiles are proxied).
+  geoapifyKey: () => read("GEOAPIFY_API_KEY"),
 };
 
 export function integrations() {
@@ -32,6 +34,7 @@ export function integrations() {
     transcription: Boolean(env.openaiKey()),
     sms: Boolean(env.twilioSid() && env.twilioToken() && env.twilioFrom()),
     supabase: Boolean(env.supabaseUrl() && env.supabaseAnonKey() && env.supabaseServiceKey()),
+    maps: Boolean(env.geoapifyKey()),
   };
 }
 

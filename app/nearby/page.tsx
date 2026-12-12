@@ -178,7 +178,7 @@ export default function NearbyPage() {
       )}
 
       <p className="small dim">
-        Within 3 km, from OpenStreetMap. Places may be missing or closed: if someone is seriously ill, press SOS or call 767 or 112 first.
+        Within 3 km, from open map data. Places may be missing or closed: if someone is seriously ill, press SOS or call 767 or 112 first.
       </p>
     </Page>
   );

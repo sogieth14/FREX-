@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { Map as LeafletMap, LayerGroup } from "leaflet";
+import { getConfig } from "@/lib/client/live";
 
 export interface MapMarker {
   id: string;
@@ -36,17 +37,25 @@ export function LiveMap({
 
   useEffect(() => {
     let cancelled = false;
-    void import("leaflet").then((L) => {
+    void Promise.all([import("leaflet"), getConfig().catch(() => null)]).then(([L, config]) => {
       if (cancelled || !host.current || mapRef.current) return;
       leafletRef.current = L;
       const map = L.map(host.current, { zoomControl: false, attributionControl: true }).setView([center.lat, center.lng], 15);
-      // Standard OpenStreetMap tiles (no key), darkened in CSS to match the app.
-      // CARTO's dark tiles now need an API key.
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        className: "frex-tiles",
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
+      if (config?.integrations.maps) {
+        // Geoapify dark tiles, through our server so the key stays private.
+        L.tileLayer("/api/tiles/{z}/{x}/{y}", {
+          maxZoom: 20,
+          attribution:
+            'Powered by <a href="https://www.geoapify.com/">Geoapify</a> | &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        }).addTo(map);
+      } else {
+        // No Geoapify key: standard OpenStreetMap tiles, darkened in CSS.
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          className: "frex-tiles",
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        }).addTo(map);
+      }
       L.control.zoom({ position: "bottomright" }).addTo(map);
       layerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;

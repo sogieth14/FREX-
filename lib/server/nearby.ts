@@ -105,10 +105,91 @@ async function findWithPhoton(center: LatLng, radiusM: number, fetchImpl: typeof
   return parseElements(elements, center, radiusM);
 }
 
-export async function findNearby(center: LatLng, radiusM: number, fetchImpl: typeof fetch = fetch): Promise<Facility[]> {
+// ------------------------------------------------------------- Geoapify
+
+const GEOAPIFY_CATEGORIES: [string, FacilityKind][] = [
+  ["service.ambulance_station", "ambulance"],
+  ["emergency.ambulance_station", "ambulance"],
+  ["healthcare.hospital", "hospital"],
+  ["healthcare.clinic_or_praxis", "clinic"],
+  ["healthcare.pharmacy", "pharmacy"],
+  ["service.police", "police"],
+  ["service.fire_station", "fire"],
+];
+
+interface GeoapifyFeature {
+  properties?: {
+    place_id?: string;
+    name?: string;
+    lat?: number;
+    lon?: number;
+    categories?: string[];
+    datasource?: { raw?: Record<string, unknown> };
+  };
+}
+
+export function geoapifyKind(categories: string[] = []): FacilityKind | null {
+  for (const [prefix, kind] of GEOAPIFY_CATEGORIES) {
+    if (categories.some((c) => c === prefix || c.startsWith(`${prefix}.`))) return kind;
+  }
+  return null;
+}
+
+export function parseGeoapify(features: GeoapifyFeature[], center: LatLng, radiusM: number): Facility[] {
+  const seen = new Set<string>();
+  const out: Facility[] = [];
+  for (const f of features) {
+    const p = f.properties;
+    if (!p || p.lat === undefined || p.lon === undefined) continue;
+    const kind = geoapifyKind(p.categories);
+    if (!kind) continue;
+    const name = p.name?.trim() || FACILITY_LABELS[kind];
+    const distanceM = distanceTo(center, { lat: p.lat, lng: p.lon });
+    if (distanceM > radiusM * 1.05) continue;
+    const key = `${name.toLowerCase()}|${p.lat.toFixed(3)}|${p.lon.toFixed(3)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const raw = p.datasource?.raw ?? {};
+    const phone = (raw.phone ?? raw["contact:phone"]) as string | undefined;
+    out.push({ id: `geoapify/${p.place_id ?? key}`, name, kind, lat: p.lat, lng: p.lon, distanceM, ...(phone ? { phone: String(phone) } : {}) });
+  }
+  return out.sort((a, b) => a.distanceM - b.distanceM).slice(0, 60);
+}
+
+async function findWithGeoapify(center: LatLng, radiusM: number, apiKey: string, fetchImpl: typeof fetch) {
+  const lonlat = `${center.lng.toFixed(5)},${center.lat.toFixed(5)}`;
+  const params = new URLSearchParams({
+    categories: GEOAPIFY_CATEGORIES.map(([c]) => c).join(","),
+    filter: `circle:${lonlat},${Math.round(radiusM)}`,
+    bias: `proximity:${lonlat}`,
+    limit: "100",
+    apiKey,
+  });
+  const response = await fetchImpl(`https://api.geoapify.com/v2/places?${params}`, { signal: AbortSignal.timeout(8_000) });
+  if (!response.ok) throw new Error(`Geoapify HTTP ${response.status}`);
+  const body = (await response.json()) as { features?: GeoapifyFeature[] };
+  return parseGeoapify(body.features ?? [], center, radiusM);
+}
+
+/** Where nearby places come from: Geoapify when its key is set, else OpenStreetMap servers. */
+export function nearbySource(apiKey?: string) {
+  return apiKey ? "Geoapify, OpenStreetMap contributors" : "OpenStreetMap contributors";
+}
+
+export async function findNearby(center: LatLng, radiusM: number, fetchImpl: typeof fetch = fetch, geoapifyKey = ""): Promise<Facility[]> {
   const key = `${center.lat.toFixed(3)},${center.lng.toFixed(3)},${radiusM}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+
+  if (geoapifyKey) {
+    try {
+      const data = await findWithGeoapify(center, radiusM, geoapifyKey, fetchImpl);
+      cache.set(key, { at: Date.now(), data });
+      return data;
+    } catch (error) {
+      console.error("[nearby] Geoapify failed, using OpenStreetMap servers:", (error as Error).message);
+    }
+  }
 
   const query = buildOverpassQuery(center, radiusM);
   const controller = new AbortController();

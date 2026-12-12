@@ -1,4 +1,5 @@
-import { findNearby } from "@/lib/server/nearby";
+import { env } from "@/lib/server/env";
+import { findNearby, nearbySource } from "@/lib/server/nearby";
 import { json, rateLimit, tooMany } from "@/lib/server/services";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +24,9 @@ export async function GET(request: Request) {
   const radiusM = Math.min(10_000, Math.max(500, Number.isFinite(radius) ? radius : 3000));
 
   try {
-    const facilities = await findNearby({ lat, lng }, radiusM);
-    return json({ radius: radiusM, facilities, source: "OpenStreetMap contributors" });
+    const key = env.geoapifyKey();
+    const facilities = await findNearby({ lat, lng }, radiusM, fetch, key);
+    return json({ radius: radiusM, facilities, source: nearbySource(key) });
   } catch (error) {
     console.error("[nearby]", (error as Error).message);
     return json({ error: "Map data is unavailable right now.", facilities: [] }, 502);
