@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, TriangleAlert } from "lucide-react";
+import { ChevronDown, Phone, TriangleAlert } from "lucide-react";
 import { etaMinutes, formatDistance } from "@/lib/geo";
 import { postJson, useLive } from "@/lib/client/live";
 import type { Alert, IncidentView } from "@/lib/types";
@@ -115,6 +115,22 @@ export function DispatchPanel({
         </span>
         <ChevronDown aria-hidden />
       </button>
+      {incident.status === "accepted" && accepted && (
+        acceptedResponder?.phone ? (
+          <a className="btn btn-light btn-sm responder-call" href={`tel:${acceptedResponder.phone}`} aria-label={`Call ${accepted.responderName} on a normal phone call`}>
+            <span className="btn-text">Call {accepted.responderName.split(" ")[0]}</span>
+            <span className="btn-ico" aria-hidden>
+              <Phone />
+            </span>
+          </a>
+        ) : (
+          <p className="small dim responder-call-note">
+            {acceptedResponder?.simulated
+              ? "Demo volunteer, so there is no number to call. Real volunteers can choose to share their number."
+              : `${accepted.responderName} did not share a phone number. Directions are on their screen.`}
+          </p>
+        )
+      )}
       {open && (
         <>
           {incident.status === "exhausted" && (

@@ -26,6 +26,11 @@ export interface Responder {
   /** Simulated responders are created per incident in demo mode. */
   simulated?: boolean;
   simIncidentId?: string;
+  /**
+   * Phone number, only stored when the responder agreed to share it at sign-up.
+   * Sent to the bystander only after this responder accepts their alert.
+   */
+  phone?: string;
   /** sha256 of the responder's device token. Never sent to clients. */
   tokenHash?: string;
 }

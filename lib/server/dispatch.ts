@@ -313,6 +313,8 @@ export function toPublic(responder: Responder): PublicResponder {
   const clean = { ...rest } as Record<string, unknown>;
   delete clean.simDecision;
   delete clean.simDelayMs;
+  // Phone numbers stay private unless the responder has accepted (see incidentView).
+  delete clean.phone;
   return clean as unknown as PublicResponder;
 }
 
@@ -321,8 +323,10 @@ export async function incidentView(store: Store, incidentId: string): Promise<In
   if (!incident) return null;
   const alerts = await store.listAlerts(incidentId);
   const ids = new Set(alerts.map((a) => a.responderId));
+  const accepted = new Set(alerts.filter((a) => a.status === "accepted").map((a) => a.responderId));
   const responders = (await store.listResponders())
     .filter((r) => ids.has(r.id) || r.simIncidentId === incidentId)
-    .map(toPublic);
+    // Only a responder who accepted, and who opted in, can be phoned by the bystander.
+    .map((r) => ({ ...toPublic(r), ...(accepted.has(r.id) && r.phone ? { phone: r.phone } : {}) }));
   return { incident, alerts, responders };
 }

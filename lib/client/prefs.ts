@@ -19,7 +19,7 @@ export interface Prefs {
   simulateResponders: boolean;
   contacts: Contact[];
   practice: { completedAt?: number; bestRhythm?: number; quizScore?: number; runs: number };
-  responder: { id?: string; token?: string; name?: string; role?: string };
+  responder: { id?: string; token?: string; name?: string; role?: string; phone?: string; sharePhone?: boolean };
 }
 
 export const DEFAULT_PREFS: Prefs = {

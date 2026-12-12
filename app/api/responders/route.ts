@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { toPublic } from "@/lib/server/dispatch";
 import { store } from "@/lib/server/runtime";
-import { hashToken, json, newToken, rateLimit, tooMany } from "@/lib/server/services";
+import { hashToken, isValidPhone, json, newToken, normalisePhone, rateLimit, tooMany } from "@/lib/server/services";
 import type { Responder } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,9 @@ const Body = z.object({
   lng: z.number().min(-180).max(180),
   accuracy: z.number().min(0).optional(),
   available: z.boolean(),
+  phone: z.string().max(30).optional(),
+  /** The responder agreed that the person they help may call them on this number. */
+  sharePhone: z.boolean().default(false),
 });
 
 /**
@@ -29,6 +32,11 @@ export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Name and location are required." }, 400);
   const input = parsed.data;
+  let phone: string | undefined;
+  if (input.sharePhone && input.phone?.trim()) {
+    phone = normalisePhone(input.phone.trim());
+    if (!isValidPhone(phone)) return json({ error: "Enter your phone number like 0803 123 4567 or +234 803 123 4567." }, 400);
+  }
   const s = store();
 
   let id = input.id;
@@ -53,6 +61,7 @@ export async function POST(request: Request) {
     accuracy: input.accuracy,
     available: input.available,
     lastSeen: Date.now(),
+    ...(phone ? { phone } : {}),
     tokenHash: hashToken(token),
   };
   await s.saveResponder(responder);

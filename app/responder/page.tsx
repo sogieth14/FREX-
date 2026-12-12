@@ -26,6 +26,8 @@ export default function ResponderPage() {
   const config = useConfig();
   const [name, setName] = useState("");
   const [role, setRole] = useState("First-aid trained");
+  const [phone, setPhone] = useState("");
+  const [sharePhone, setSharePhone] = useState(false);
   const [onCall, setOnCall] = useState(false);
   const [demoLocation, setDemoLocation] = useState(false);
   const [position, setPosition] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
@@ -39,6 +41,8 @@ export default function ResponderPage() {
     if (ready) {
       setName(me.name ?? prefs.name ?? "");
       setRole(me.role ?? "First-aid trained");
+      setPhone(me.phone ?? "");
+      setSharePhone(Boolean(me.sharePhone));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
@@ -75,15 +79,17 @@ export default function ResponderPage() {
           lng: position.lng,
           accuracy: position.accuracy,
           available,
+          sharePhone: sharePhone && Boolean(phone.trim()),
+          ...(sharePhone && phone.trim() ? { phone: phone.trim() } : {}),
         });
-        if (res.id !== me.id || res.token !== me.token) update({ responder: { id: res.id, token: res.token, name, role } });
+        if (res.id !== me.id || res.token !== me.token) update({ responder: { id: res.id, token: res.token, name, role, phone, sharePhone } });
         setError("");
       } catch (e) {
-        if ((e as { status?: number }).status === 403) update({ responder: { name, role } });
+        if ((e as { status?: number }).status === 403) update({ responder: { name, role, phone, sharePhone } });
         setError((e as Error).message);
       }
     },
-    [position, name, role, me.id, me.token, update],
+    [position, name, role, phone, sharePhone, me.id, me.token, update],
   );
 
   // Heartbeat every 15 s while on call (and on each new position).
@@ -149,7 +155,11 @@ export default function ResponderPage() {
       setError("Enter your name first.");
       return;
     }
-    update({ responder: { ...me, name: name.trim(), role } });
+    if (sharePhone && !phone.trim()) {
+      setError("Add your phone number, or turn off sharing it.");
+      return;
+    }
+    update({ responder: { ...me, name: name.trim(), role, phone: phone.trim(), sharePhone } });
     if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission();
     setOnCall(true);
   };
@@ -188,6 +198,27 @@ export default function ResponderPage() {
                 <option>Medical student</option>
               </select>
             </label>
+            <label className="toggle">
+              <span>
+                Let the person I&rsquo;m helping call me
+                <small>Your number is shown only to the person whose alert you accept, so they can phone you on the way. Off by default.</small>
+              </span>
+              <input type="checkbox" checked={sharePhone} onChange={(e) => setSharePhone(e.target.checked)} />
+            </label>
+            {sharePhone && (
+              <label className="field">
+                Your phone number
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="0803 123 4567"
+                  maxLength={30}
+                />
+              </label>
+            )}
             <label className="toggle">
               <span>
                 Use demo location
