@@ -6,6 +6,16 @@
  * Supabase settings are optional extras, only needed for hosting on Vercel.
  */
 const read = (name: string) => process.env[name]?.trim() || "";
+/** First set value among the names, each tried as-is and with the FREX_ prefix. */
+const first = (...names: string[]) => {
+  for (const name of names) {
+    const plain = read(name);
+    if (plain) return plain;
+    const prefixed = name.startsWith("NEXT_PUBLIC_") ? read(`NEXT_PUBLIC_FREX_${name.slice(12)}`) : read(`FREX_${name}`);
+    if (prefixed) return prefixed;
+  }
+  return "";
+};
 
 export const env = {
   // Google Gemini (free tier) is used for AI answers when its key is set.
@@ -22,9 +32,10 @@ export const env = {
     return Number.isFinite(value) && value > 0 ? value : 10;
   },
   // Names as the Vercel Supabase integration sets them (older and newer key names).
-  supabaseUrl: () => read("NEXT_PUBLIC_SUPABASE_URL") || read("SUPABASE_URL"),
-  supabaseAnonKey: () => read("NEXT_PUBLIC_SUPABASE_ANON_KEY") || read("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") || read("SUPABASE_ANON_KEY"),
-  supabaseServiceKey: () => read("SUPABASE_SERVICE_ROLE_KEY") || read("SUPABASE_SECRET_KEY"),
+  // The FREX_ prefix is what the Vercel integration added for this project.
+  supabaseUrl: () => first("NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_URL"),
+  supabaseAnonKey: () => first("NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_PUBLISHABLE_KEY"),
+  supabaseServiceKey: () => first("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY"),
   // Geoapify: map tiles and nearby places. Server-side only (tiles are proxied).
   geoapifyKey: () => read("GEOAPIFY_API_KEY"),
 };
