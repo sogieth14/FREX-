@@ -46,7 +46,7 @@ Browsers also "tick" each open incident every 2.5 s, which is what moves timeout
 | Setting | What it turns on | Without it |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Free key from Google AI Studio. Gemini answers spoken questions and writes "other emergency" guidance (used first when set) | Built-in answers and first-aid cards |
-| `GEMINI_MODEL` | Gemini model (default `gemini-flash-latest`) | default |
+| `GEMINI_MODEL` | Gemini model (default `gemini-flash-lite-latest`, about 1 s per answer; `gemini-flash-latest` is smarter but took 15 to 27 s in testing) | default |
 | `ANTHROPIC_API_KEY` | Claude answers spoken questions and writes "other emergency" guidance from a description/photo | Built-in answers and first-aid cards |
 | `ANTHROPIC_MODEL` | Model to use (default `claude-opus-5-5`) | default |
 | `OPENAI_API_KEY` | Whisper speech-to-text for browsers without built-in recognition | Browser speech only (Chrome/Edge) |

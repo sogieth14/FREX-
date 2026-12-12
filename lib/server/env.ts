@@ -10,7 +10,7 @@ const read = (name: string) => process.env[name]?.trim() || "";
 export const env = {
   // Google Gemini (free tier) is used for AI answers when its key is set.
   geminiKey: () => read("GEMINI_API_KEY"),
-  geminiModel: () => read("GEMINI_MODEL") || "gemini-flash-latest",
+  geminiModel: () => read("GEMINI_MODEL") || "gemini-flash-lite-latest",
   anthropicKey: () => read("ANTHROPIC_API_KEY"),
   anthropicModel: () => read("ANTHROPIC_MODEL") || "claude-opus-5-5",
   openaiKey: () => read("OPENAI_API_KEY"),
