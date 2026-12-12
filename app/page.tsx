@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { ArrowUpRight, Bandage, Camera, GraduationCap, HeartPulse, Mic, Radio, Siren } from "lucide-react";
 import { InstallPanel } from "@/components/InstallPanel";
 import { useEffect } from "react";
-import { isNativeApp } from "@/lib/client/native";
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { FrexLogo, Page } from "@/components/Nav";
 import { usePrefs } from "@/lib/client/prefs";
@@ -17,7 +16,7 @@ export default function Home() {
   const practised = prefs.practice.completedAt;
   // First open of the Android app: set up contacts and permissions first.
   useEffect(() => {
-    if (ready && !prefs.onboarded && isNativeApp()) router.replace("/setup");
+    if (ready && !prefs.onboarded) router.replace("/setup"); // first visit: onboarding
   }, [ready, prefs.onboarded, router]);
 
   return (
