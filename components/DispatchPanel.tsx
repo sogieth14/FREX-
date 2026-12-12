@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { etaMinutes, formatDistance } from "@/lib/geo";
 import { postJson, useLive } from "@/lib/client/live";
 import type { Alert, IncidentView } from "@/lib/types";
@@ -73,8 +74,8 @@ export function DispatchPanel({
 
   if (!view) {
     return (
-      <section className="card dispatch" aria-live="polite">
-        <p className="muted">Alerting nearby FREX responders…</p>
+      <section className="panel dispatch" aria-live="polite">
+        <div className="row"><span className="dot dot-live" aria-hidden /><p className="mute">Alerting nearby FREX responders…</p></div>
       </section>
     );
   }
@@ -100,7 +101,7 @@ export function DispatchPanel({
           : `Alerting the nearest responders within ${formatDistance(incident.radiusM)}`;
 
   return (
-    <section className={`card dispatch status-${incident.status}`} aria-label="FREX responder alert">
+    <section className={`panel dispatch status-${incident.status}`} aria-label="FREX responder alert">
       <button className="dispatch-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className={`dot ${live === "live" ? "dot-live" : ""}`} aria-hidden />
         <span className="dispatch-title">
@@ -112,12 +113,12 @@ export function DispatchPanel({
             {incident.simulate ? " · demo responders" : ""}
           </small>
         </span>
-        <span aria-hidden>{open ? "▴" : "▾"}</span>
+        <ChevronDown aria-hidden />
       </button>
       {open && (
         <>
           {incident.status === "exhausted" && (
-            <p className="warn">Keep going and make sure 767 or 112 has been called. FREX keeps searching.</p>
+            <p className="note"><TriangleAlert aria-hidden />Keep going and make sure 767 or 112 has been called. FREX keeps searching.</p>
           )}
           {showMap && <LiveMap markers={markers} radiusM={incident.radiusM} center={incident} height={220} />}
           <ul className="alert-list">

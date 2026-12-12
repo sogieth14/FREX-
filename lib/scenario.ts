@@ -28,6 +28,8 @@ export interface StepOption {
   effect?: "call767" | "call112" | "raiseAlert" | "startCpr" | "stopCpr";
 }
 
+export type StepIcon = "safety" | "response" | "comfort" | "call" | "breathing" | "hands" | "cpr" | "recovery" | "done";
+
 export interface Step {
   id: StepId;
   title: string;
@@ -35,7 +37,7 @@ export interface Step {
   say: string;
   /** Short lines shown under the title. */
   points: string[];
-  icon: string;
+  icon: StepIcon;
   /** Seconds to count down on screen (breathing check). */
   timer?: number;
   options: StepOption[];
@@ -46,7 +48,7 @@ export const STEPS: Record<StepId, Step> = {
   safety: {
     id: "safety",
     title: "Is it safe to go closer?",
-    icon: "⚠️",
+    icon: "safety",
     say: "Stay calm, I will guide you. First, look around. Is it safe to go closer? Watch for traffic, fire, or electric wires. Say yes when it is safe.",
     points: ["Look for traffic, fire, wires, or a crowd pushing in.", "If it is not safe, stay back and call 767."],
     options: [
@@ -58,7 +60,7 @@ export const STEPS: Record<StepId, Step> = {
   response: {
     id: "response",
     title: "Do they respond?",
-    icon: "🗣️",
+    icon: "response",
     say: "Kneel beside them. Tap both shoulders firmly and shout: are you okay? Do they answer or move? Say yes or no.",
     points: ["Tap both shoulders firmly.", "Shout: \"Are you okay?\"", "Watch for any answer, movement, or eye opening."],
     options: [
@@ -69,7 +71,7 @@ export const STEPS: Record<StepId, Step> = {
   responsive: {
     id: "responsive",
     title: "Stay with them",
-    icon: "🤝",
+    icon: "comfort",
     say: "Good. Keep them still and talk to them. Ask what happened and if they have pain. If they seem very unwell, call 767. If they stop responding, tell me.",
     points: ["Keep them still and comfortable.", "Ask what happened and where it hurts.", "Call 767 if they have chest pain, trouble breathing, or seem confused."],
     options: [
@@ -81,7 +83,7 @@ export const STEPS: Record<StepId, Step> = {
   call: {
     id: "call",
     title: "Call 767 now",
-    icon: "📞",
+    icon: "call",
     say: "Call the ambulance now on 767, and put the phone on speaker. If someone is near you, point at them and tell them to call. I have also alerted the nearest FREX responders. Say done when the call is made.",
     points: [
       "Tap the big red button to call 767 (Lagos ambulance). 112 also works.",
@@ -96,7 +98,7 @@ export const STEPS: Record<StepId, Step> = {
   breathing: {
     id: "breathing",
     title: "Are they breathing normally?",
-    icon: "👂",
+    icon: "breathing",
     say: "Tilt the head back and lift the chin. Look at the chest, and listen at the mouth, for up to 10 seconds. Are they breathing normally? Gasping does not count. Say breathing, or not breathing.",
     points: ["Tilt the head back, lift the chin.", "Look, listen and feel for up to 10 seconds.", "Gasping or noisy, rare breaths are NOT normal breathing."],
     timer: 10,
@@ -109,7 +111,7 @@ export const STEPS: Record<StepId, Step> = {
   hands: {
     id: "hands",
     title: "Hands in the centre of the chest",
-    icon: "✋",
+    icon: "hands",
     say: "Start CPR. Put the heel of one hand in the centre of the chest, put your other hand on top, and lock your elbows. Shoulders right above your hands. Say start when ready.",
     points: ["Heel of one hand in the centre of the chest.", "Other hand on top, fingers locked.", "Arms straight, shoulders above your hands."],
     options: [
@@ -120,7 +122,7 @@ export const STEPS: Record<StepId, Step> = {
   cpr: {
     id: "cpr",
     title: "Push hard and fast",
-    icon: "💓",
+    icon: "cpr",
     say: "Push down hard, about five centimetres, and let the chest come back up. Follow my beat. Do not stop.",
     points: ["Push to the beat: about 2 per second.", "Down 5 to 6 cm, then let the chest rise.", "Do not stop until help takes over or they breathe normally."],
     options: [
@@ -131,7 +133,7 @@ export const STEPS: Record<StepId, Step> = {
   recovery: {
     id: "recovery",
     title: "Recovery position",
-    icon: "🛌",
+    icon: "recovery",
     say: "Roll them onto their side, with the top knee bent and the head tilted back so the airway stays open. Keep checking their breathing. If it stops, tell me and start CPR again.",
     points: ["Roll them onto their side.", "Bend the top knee to stop them rolling.", "Tilt the head back. Keep checking breathing."],
     options: [
@@ -142,7 +144,7 @@ export const STEPS: Record<StepId, Step> = {
   handover: {
     id: "handover",
     title: "Hand over to help",
-    icon: "✅",
+    icon: "done",
     say: "Well done. You did the right thing. Show this summary to the paramedic or responder.",
     points: ["Show the summary below to the paramedic.", "Wash your hands. It is normal to feel shaken: talk to someone."],
     options: [{ label: "Finish", voice: ["finish", "done", "end"], next: "done", tone: "primary" }],

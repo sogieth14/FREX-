@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, MapPinCheck, Navigation, Radio, TriangleAlert, X } from "lucide-react";
 import { LiveMap } from "@/components/LiveMap";
 import { Page } from "@/components/Nav";
 import { LAGOS_DEFAULT, distanceMeters, etaMinutes, formatDistance, offsetPoint } from "@/lib/geo";
@@ -8,6 +9,7 @@ import { postJson, useConfig, useLive } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { beep, speak, unlockAudio, useListener, vibrate } from "@/lib/client/voice";
 import type { Alert, Incident } from "@/lib/types";
+import { LINES } from "@/lib/voice-lines";
 
 interface Row {
   alert: Alert;
@@ -117,7 +119,7 @@ export default function ResponderPage() {
         /* some mobiles need the service worker; the page alert still shows */
       }
     }
-    if (prefs.voice) void speak(text, prefs.speechRate);
+    if (prefs.voice) void speak(LINES.responderAlert, prefs.speechRate);
   }, [pending, prefs.voice, prefs.speechRate]);
 
   const act = async (row: Row, action: "accept" | "decline" | "cancel" | "arrived") => {
@@ -125,7 +127,7 @@ export default function ResponderPage() {
     setBusy(true);
     try {
       await postJson(`/api/incidents/${row.alert.incidentId}/respond`, { responderId: me.id, token: me.token, action });
-      if (action === "accept" && prefs.voice) void speak("Accepted. Directions are on screen. The bystander is doing CPR.");
+      if (action === "accept" && prefs.voice) void speak(LINES.responderAccepted, prefs.speechRate);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -162,64 +164,85 @@ export default function ResponderPage() {
   return (
     <Page title="Responder">
       {!onCall ? (
-        <section className="card">
-          <p className="eyebrow">For trained volunteers</p>
-          <h1>Be a FREX responder</h1>
-          <p className="muted">
-            When someone collapses near you, FREX alerts the 3 nearest responders first, then widens the search (500 m in the city up to
-            10 km) until someone accepts. Your location is shared only while you are on call.
-          </p>
-          <label className="field">
-            Your name
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ada" maxLength={40} />
-          </label>
-          <label className="field">
-            Training
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
-              <option>First-aid trained</option>
-              <option>Red Cross volunteer</option>
-              <option>Nurse</option>
-              <option>Doctor</option>
-              <option>Paramedic</option>
-              <option>Medical student</option>
-            </select>
-          </label>
-          <label className="toggle">
-            <input type="checkbox" checked={demoLocation} onChange={(e) => setDemoLocation(e.target.checked)} />
-            Use demo location (Yaba, Lagos) instead of GPS
-          </label>
-          <button className="btn btn-primary btn-big" onClick={goOnCall}>
-            Go on call
-          </button>
-          {error && <p className="warn">{error}</p>}
-        </section>
+        <>
+          <section className="stack enter">
+            <span className="eyebrow">For trained volunteers</span>
+            <h1 className="display">Be a FREX responder</h1>
+            <p className="lead">
+              When someone collapses near you, FREX alerts the 3 nearest responders first, then widens the search from 500 m up to 10 km
+              until someone accepts.
+            </p>
+          </section>
+          <section className="panel">
+            <label className="field">
+              Your name
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ada" maxLength={40} />
+            </label>
+            <label className="field">
+              Training
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
+                <option>First-aid trained</option>
+                <option>Red Cross volunteer</option>
+                <option>Nurse</option>
+                <option>Doctor</option>
+                <option>Paramedic</option>
+                <option>Medical student</option>
+              </select>
+            </label>
+            <label className="toggle">
+              <span>
+                Use demo location
+                <small>Yaba, Lagos, instead of your GPS. Handy for the demo.</small>
+              </span>
+              <input type="checkbox" checked={demoLocation} onChange={(e) => setDemoLocation(e.target.checked)} />
+            </label>
+            <button className="btn btn-red" onClick={goOnCall}>
+              <span className="btn-text">Go on call</span>
+              <span className="btn-ico" aria-hidden>
+                <Radio />
+              </span>
+            </button>
+            <p className="dim small">Your location is shared only while you are on call.</p>
+            {error && (
+              <p className="note">
+                <TriangleAlert aria-hidden />
+                {error}
+              </p>
+            )}
+          </section>
+        </>
       ) : (
         <>
-          <section className="card oncall">
-            <div className="oncall-row">
+          <section className="panel">
+            <div className="row">
               <span className={`dot ${live === "live" ? "dot-live" : ""}`} aria-hidden />
-              <div>
+              <div className="grow stack" style={{ gap: "0.1rem" }}>
                 <strong>On call as {name}</strong>
-                <small className="muted">
+                <small className="mute">
                   {position ? (demoLocation ? "Demo location, Yaba" : `GPS ±${Math.round(position.accuracy ?? 0)} m`) : "Finding your location…"} ·{" "}
                   {live === "live" ? "live" : "reconnecting"}
                   {config?.store === "supabase" ? " · Supabase" : ""}
                 </small>
               </div>
-              <button className="btn btn-small btn-neutral" onClick={goOffCall}>
-                Go off call
+              <button className="btn btn-ghost btn-sm" onClick={goOffCall}>
+                <span className="btn-text">Go off call</span>
               </button>
             </div>
-            {error && <p className="warn">{error}</p>}
+            {error && (
+              <p className="note">
+                <TriangleAlert aria-hidden />
+                {error}
+              </p>
+            )}
           </section>
 
           {shown && scene ? (
-            <section className={`card incoming ${active ? "incoming-active" : "incoming-ring"}`} aria-live="assertive">
-              <p className="eyebrow">{active ? "You accepted" : "Emergency nearby"}</p>
-              <h1>{scene.condition}</h1>
+            <section className={`panel ${active ? "incoming-active" : "incoming-ring"}`} aria-live="assertive">
+              <span className="eyebrow">{active ? "You accepted" : "Emergency nearby"}</span>
+              <h1 className="step-title">{scene.condition}</h1>
               <p className="big-num">
-                {formatDistance(position ? distanceMeters(position, scene) : shown.alert.distanceM)} · about{" "}
-                {etaMinutes(position ? distanceMeters(position, scene) : shown.alert.distanceM)} min
+                {formatDistance(position ? distanceMeters(position, scene) : shown.alert.distanceM)}
+                <span className="mute small"> · about {etaMinutes(position ? distanceMeters(position, scene) : shown.alert.distanceM)} min</span>
               </p>
               <LiveMap
                 center={scene}
@@ -230,48 +253,61 @@ export default function ResponderPage() {
                 height={220}
               />
               {active ? (
-                <div className="options">
+                <div className="btns">
                   <a
-                    className="btn btn-primary btn-big"
+                    className="btn btn-light"
                     href={`https://www.google.com/maps/dir/?api=1&destination=${scene.lat},${scene.lng}&travelmode=walking`}
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Open directions
+                    <span className="btn-text">Open directions</span>
+                    <span className="btn-ico" aria-hidden>
+                      <Navigation />
+                    </span>
                   </a>
-                  <button className="btn btn-neutral" disabled={busy} onClick={() => act(active, "arrived")}>
-                    I have arrived
+                  <button className="btn btn-dark" disabled={busy} onClick={() => act(active, "arrived")}>
+                    <span className="btn-text">I have arrived</span>
+                    <span className="btn-ico" aria-hidden>
+                      <MapPinCheck />
+                    </span>
                   </button>
                   <button className="btn btn-ghost" disabled={busy} onClick={() => act(active, "cancel")}>
-                    I can no longer come
+                    <span className="btn-text">I can no longer come</span>
+                    <span className="btn-ico" aria-hidden>
+                      <X />
+                    </span>
                   </button>
                 </div>
               ) : (
-                <div className="options options-row">
-                  <button className="btn btn-primary btn-big" disabled={busy} onClick={() => act(shown, "accept")}>
-                    Accept
+                <div className="btns-2">
+                  <button className="btn btn-green btn-center" disabled={busy} onClick={() => act(shown, "accept")}>
+                    <Check aria-hidden size={22} />
+                    <span className="btn-text">Accept</span>
                   </button>
-                  <button className="btn btn-neutral btn-big" disabled={busy} onClick={() => act(shown, "decline")}>
-                    Decline
+                  <button className="btn btn-dark btn-center" disabled={busy} onClick={() => act(shown, "decline")}>
+                    <X aria-hidden size={22} />
+                    <span className="btn-text">Decline</span>
                   </button>
                 </div>
               )}
-              {!active && <p className="muted">Say &ldquo;accept&rdquo; or &ldquo;decline&rdquo;. If you don&rsquo;t answer in 30 s, the next nearest is alerted.</p>}
+              {!active && (
+                <p className="dim small">Say &ldquo;accept&rdquo; or &ldquo;decline&rdquo;. If you don&rsquo;t answer in 30 s, the next nearest is alerted.</p>
+              )}
             </section>
           ) : (
-            <section className="card empty">
-              <p className="big-icon" aria-hidden>
-                📡
-              </p>
+            <section className="panel empty">
+              <span className="radar" aria-hidden>
+                <Radio />
+              </span>
               <h2>Waiting for alerts</h2>
-              <p className="muted">Keep this page open. Alerts appear here instantly, with sound and vibration.</p>
-              <p className="muted small">Demo: on another device or tab, tap &ldquo;Someone collapsed&rdquo; and answer &ldquo;No response&rdquo;.</p>
+              <p className="mute">Keep this page open. Alerts appear here instantly, with sound and vibration.</p>
+              <p className="dim small">Demo: on another device or tab, tap &ldquo;Someone collapsed&rdquo; and answer &ldquo;No response&rdquo;.</p>
             </section>
           )}
 
           {rows.length > 0 && (
-            <section className="card">
-              <h2>Recent alerts</h2>
+            <section className="panel">
+              <span className="label">Recent alerts</span>
               <ul className="alert-list">
                 {rows.map((r) => (
                   <li key={r.alert.id} className={`alert-row alert-${r.alert.status}`}>

@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Ban, Camera, HeartPulse, Mic, RotateCcw, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { Page } from "@/components/Nav";
 import { getLocation, useConfig } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
-import { speak, stopSpeaking, unlockAudio, useDictation, useListener } from "@/lib/client/voice";
+import { LINES } from "@/lib/voice-lines";
+import { preloadLines, speak, stopSpeaking, unlockAudio, useDictation, useListener } from "@/lib/client/voice";
 import type { TriageResult } from "@/lib/types";
 
 const EXAMPLES = [
@@ -42,13 +44,19 @@ export default function OtherEmergency() {
   const [index, setIndex] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const runRef = useRef(0);
 
+  /** Says each line in turn; a newer call cancels the rest. */
   const say = useCallback(
-    async (text: string) => {
+    async (...texts: string[]) => {
       if (!prefs.voice) return;
+      const run = ++runRef.current;
       setSpeaking(true);
-      await speak(text, prefs.speechRate);
-      setSpeaking(false);
+      for (const text of texts) {
+        if (run !== runRef.current) return;
+        await speak(text, prefs.speechRate);
+      }
+      if (run === runRef.current) setSpeaking(false);
     },
     [prefs.voice, prefs.speechRate],
   );
@@ -69,6 +77,7 @@ export default function OtherEmergency() {
       const response = await fetch("/api/triage", { method: "POST", body: form });
       const data = (await response.json()) as TriageResult & { error?: string };
       if (!response.ok) throw new Error(data.error);
+      preloadLines([data.condition, LINES.callNow, ...data.instructions]);
       setResult(data);
       setIndex(0);
     } catch {
@@ -88,9 +97,12 @@ export default function OtherEmergency() {
   // Read the current step aloud whenever it changes.
   useEffect(() => {
     if (!result) return;
-    const intro = index === 0 ? `${result.condition}. ${result.call_emergency ? "Call 767 now. " : ""}Step 1. ` : `Step ${index + 1}. `;
-    void say(intro + result.instructions[index]);
-    return () => stopSpeaking();
+    if (index === 0) void say(result.condition, ...(result.call_emergency ? [LINES.callNow] : []), result.instructions[0]);
+    else void say(result.instructions[index]);
+    return () => {
+      runRef.current += 1;
+      stopSpeaking();
+    };
   }, [result, index, say]);
 
   // Voice commands while steps are shown: next, back, repeat.
@@ -102,72 +114,103 @@ export default function OtherEmergency() {
   });
 
   if (result) {
+    const last = index >= result.instructions.length - 1;
     return (
       <Page title="Guidance">
-        <section className={`card triage sev-${result.severity.toLowerCase()}`}>
-          <span className="badge">{result.severity}</span>
-          <h1>{result.condition}</h1>
-          {result.call_emergency && <p className="warn">Call 767 or 112 now, then follow the steps.</p>}
-          <CallButtons />
-          <div className="step-card" aria-live="assertive">
-            <p className="step-count">
-              Step {index + 1} of {result.instructions.length}
-            </p>
+        <section className="stack enter">
+          <span className={`sev sev-${result.severity.toLowerCase()}`}>{result.severity}</span>
+          <h1 className="step-title">{result.condition}</h1>
+        </section>
+        {result.call_emergency && (
+          <p className="note note-red">
+            <TriangleAlert aria-hidden />
+            Call 767 or 112 now, then follow the steps.
+          </p>
+        )}
+        <CallButtons />
+        <section className="panel">
+          <div className="step-card enter" key={index} aria-live="assertive">
+            <span className="label">
+              Step {String(index + 1).padStart(2, "0")} / {String(result.instructions.length).padStart(2, "0")}
+            </span>
             <p className="step-big">{result.instructions[index]}</p>
           </div>
-          <div className="options options-row">
-            <button className="btn btn-neutral" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
-              Back
+          <div className="btns-2">
+            <button className="btn btn-dark btn-center" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
+              <ArrowLeft aria-hidden size={20} />
+              <span className="btn-text">Back</span>
             </button>
-            <button className="btn btn-neutral" onClick={() => void say(result.instructions[index])}>
-              Repeat
-            </button>
-            <button
-              className="btn btn-primary"
-              disabled={index >= result.instructions.length - 1}
-              onClick={() => setIndex((i) => i + 1)}
-            >
-              Next
+            <button className="btn btn-dark btn-center" onClick={() => void say(result.instructions[index])}>
+              <RotateCcw aria-hidden size={20} />
+              <span className="btn-text">Repeat</span>
             </button>
           </div>
-          <p className="muted">Say &ldquo;next&rdquo;, &ldquo;back&rdquo; or &ldquo;repeat&rdquo;.</p>
+          <button className="btn btn-light" disabled={last} onClick={() => setIndex((i) => i + 1)}>
+            <span className="btn-text">{last ? "That was the last step" : "Next step"}</span>
+            <span className="btn-ico" aria-hidden>
+              <ArrowRight />
+            </span>
+          </button>
+          <p className="dim small center">Say &ldquo;next&rdquo;, &ldquo;back&rdquo; or &ldquo;repeat&rdquo;.</p>
           {result.warnings.length > 0 && (
-            <ul className="donts">
-              {result.warnings.map((w) => (
-                <li key={w}>🚫 {w}</li>
-              ))}
-            </ul>
+            <>
+              <hr className="hairline" />
+              <span className="label">Do not</span>
+              <ul className="donts">
+                {result.warnings.map((w) => (
+                  <li key={w}>
+                    <Ban aria-hidden />
+                    {w}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
-          <p className="muted small">
+          <p className="dim small">
             {result.source === "ai"
               ? `AI guidance (${config?.model}), confidence ${Math.round((result.confidence ?? 0) * 100)}%. It can be wrong: follow the ambulance call-taker first.`
-              : `Built-in guidance. ${result.reason ?? ""}`}
+              : `Built-in first-aid card. ${result.reason ?? ""}`}
           </p>
-          <Link href="/emergency" className="btn btn-danger">
-            They stopped breathing: start CPR guidance
-          </Link>
-          <button className="btn btn-ghost" onClick={() => setResult(null)}>
-            Describe again
-          </button>
         </section>
+        <Link href="/emergency" className="btn btn-red">
+          <span className="btn-text">
+            They stopped breathing
+            <small>Start CPR guidance</small>
+          </span>
+          <span className="btn-ico" aria-hidden>
+            <HeartPulse />
+          </span>
+        </Link>
+        <button className="btn btn-ghost" onClick={() => setResult(null)}>
+          <span className="btn-text">Describe again</span>
+          <span className="btn-ico" aria-hidden>
+            <RotateCcw />
+          </span>
+        </button>
         <Disclaimer />
       </Page>
     );
   }
 
   return (
-    <Page title="Other emergency">
-      <section className="card">
-        <h1>What is happening?</h1>
-        <p className="muted">Tap the mic and say it in your own words, or type. A photo helps but is optional.</p>
+    <Page title="Describe it">
+      <section className="stack enter">
+        <span className="eyebrow">Tell FREX</span>
+        <h1 className="display">What is happening?</h1>
+        <p className="lead">Tap the mic and say it in your own words, or type. A photo helps but is optional.</p>
+      </section>
+      <section className="panel">
         <button
-          className={`btn btn-big ${dictation.listening ? "btn-danger" : "btn-primary"}`}
+          className={`mic-big ${dictation.listening ? "on" : ""}`}
           onClick={() => (dictation.listening ? dictation.stop() : (unlockAudio(), dictation.start()))}
           disabled={!dictation.supported}
+          aria-label={dictation.listening ? "Stop listening" : "Tap and speak"}
         >
-          {dictation.listening ? "■ Stop listening" : "🎙️ Tap and speak"}
+          {dictation.listening ? <Square aria-hidden /> : <Mic aria-hidden />}
         </button>
-        {!dictation.supported && <p className="muted">Voice input needs Chrome or Edge. Type below instead.</p>}
+        <p className="center mute small">
+          {!dictation.supported ? "Voice input needs Chrome or Edge. Type below instead." : dictation.listening ? "Listening… tap to stop" : "Tap and speak"}
+        </p>
         <textarea
           rows={3}
           value={dictation.listening && dictation.interim ? `${dictation.text} ${dictation.interim}` : dictation.text}
@@ -196,14 +239,20 @@ export default function OtherEmergency() {
             setPreview(URL.createObjectURL(small));
           }}
         />
-        <button className="btn btn-neutral" onClick={() => fileRef.current?.click()}>
-          📷 {photo ? "Retake photo" : "Add a photo (optional)"}
+        <button className="btn btn-dark" onClick={() => fileRef.current?.click()}>
+          <span className="btn-text">{photo ? "Retake photo" : "Add a photo"}</span>
+          <span className="btn-ico" aria-hidden>
+            <Camera />
+          </span>
         </button>
         {preview && <img src={preview} alt="Scene photo to send" className="preview" />}
-        <button className="btn btn-primary btn-big" disabled={busy || (!dictation.text.trim() && !photo)} onClick={submit}>
-          {busy ? "Getting guidance…" : "Get step-by-step guidance"}
+        <button className="btn btn-light" disabled={busy || (!dictation.text.trim() && !photo)} onClick={submit}>
+          <span className="btn-text">{busy ? "Getting guidance…" : "Get step-by-step guidance"}</span>
+          <span className="btn-ico" aria-hidden>
+            <Sparkles />
+          </span>
         </button>
-        <p className="muted small">
+        <p className="dim small">
           {config?.integrations.ai
             ? "Your description and photo are sent to the AI to write the steps. Nothing is stored."
             : "Demo mode: guidance comes from FREX's built-in first-aid cards. Nothing leaves this server."}

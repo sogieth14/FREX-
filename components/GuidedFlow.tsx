@@ -3,10 +3,34 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FIRST_STEP, MAIN_PATH, QUIZ, STEPS, matchOption, type StepId, type StepOption } from "@/lib/scenario";
+import {
+  ArrowRight,
+  BedSingle,
+  CircleCheckBig,
+  Ear,
+  FlaskConical,
+  Hand,
+  HandHeart,
+  HeartPulse,
+  Lightbulb,
+  MessageSquareText,
+  Mic,
+  MicOff,
+  Phone,
+  RotateCcw,
+  Send,
+  ShieldAlert,
+  TriangleAlert,
+  Volume2,
+  VolumeX,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { CPR_PROMPTS, FIRST_STEP, MAIN_PATH, QUIZ, STEPS, matchOption, type StepIcon, type StepId, type StepOption } from "@/lib/scenario";
 import { getLocation, postJson, useConfig } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
-import { speak, stopSpeaking, unlockAudio, useListener, vibrate } from "@/lib/client/voice";
+import { LINES } from "@/lib/voice-lines";
+import { preloadLines, speak, stopSpeaking, unlockAudio, useListener, vibrate } from "@/lib/client/voice";
 import type { Incident } from "@/lib/types";
 import { CallButtons, Disclaimer } from "./CallButtons";
 import { CprCoach, type RhythmStats } from "./CprCoach";
@@ -16,6 +40,20 @@ interface TimelineEntry {
   at: number;
   text: string;
 }
+
+const STEP_ICONS: Record<StepIcon, LucideIcon> = {
+  safety: ShieldAlert,
+  response: MessageSquareText,
+  comfort: HandHeart,
+  call: Phone,
+  breathing: Ear,
+  hands: Hand,
+  cpr: HeartPulse,
+  recovery: BedSingle,
+  done: CircleCheckBig,
+};
+
+const OPTION_STYLE = { primary: "btn-light", danger: "btn-red", neutral: "btn-dark" } as const;
 
 const QUESTION_RE = /^(what|how|why|when|where|should|can|could|is|are|do|does|will|i'?m|i am|my|he|she|they|it'?s|help me)\b/i;
 
@@ -87,6 +125,13 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
+    // Fetch the human recordings for the whole scenario up front.
+    preloadLines([
+      ...Object.values(STEPS).map((s) => s.say),
+      ...CPR_PROMPTS.map((p) => p.text),
+      LINES.volunteerComing,
+      ...(practice ? [LINES.rhythmFaster, LINES.rhythmSlower, LINES.rhythmGood, ...QUIZ.map((q) => q.why)] : []),
+    ]);
     note(practice ? "Practice started" : "FREX started: person collapsed");
   }, [note, practice]);
 
@@ -168,7 +213,8 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
         note(`Asked: "${q.slice(0, 60)}"`);
         void say(a);
       } catch {
-        setAnswer({ q, a: "I could not answer that right now. Keep following the step on screen.", source: "offline" });
+        setAnswer({ q, a: LINES.askFailed, source: "offline" });
+        void say(LINES.askFailed);
       } finally {
         setAsking(false);
       }
@@ -198,7 +244,8 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
   const onAccepted = useCallback(
     (name: string, eta: number) => {
       note(`${name} (FREX responder) accepted, about ${eta} min away`);
-      void say(`Good news. ${name}, a FREX volunteer, is on the way, about ${eta} minutes. Keep going.`);
+      // Fixed wording so it can be a human recording; the name and ETA are on screen.
+      void say(LINES.volunteerComing);
     },
     [note, say],
   );
@@ -253,11 +300,15 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
 
   const voiceHint = useMemo(() => step.options.map((o) => `"${o.voice[0]}"`).join(" or "), [step]);
 
+  const StepIconC = STEP_ICONS[step.icon];
+  const stepNumber = MAIN_PATH.includes(stepId) ? progress + 1 : null;
+  const listening = listener.state === "listening";
+
   return (
     <div className={`flow ${practice ? "flow-practice" : "flow-real"}`}>
       <header className="flow-top">
-        <Link href="/" className="flow-exit" onClick={() => stopSpeaking()}>
-          ✕ <span>{practice ? "Exit practice" : "Exit"}</span>
+        <Link href="/" className="icon-btn" onClick={() => stopSpeaking()} aria-label={practice ? "Exit practice" : "Exit"}>
+          <X aria-hidden />
         </Link>
         <ol className="progress" aria-label={`Step ${progress + 1} of ${MAIN_PATH.length}`}>
           {MAIN_PATH.map((id, i) => (
@@ -265,36 +316,49 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
           ))}
         </ol>
         <button
-          className={`chip ${voiceOn ? "chip-on" : ""}`}
+          className={`icon-btn ${voiceOn ? "on" : ""}`}
           onClick={() => {
             unlockAudio();
             if (voiceOn) stopSpeaking();
             update({ voice: !voiceOn });
           }}
           aria-pressed={voiceOn}
+          aria-label={voiceOn ? "Voice on. Tap to mute." : "Voice off. Tap to turn on."}
         >
-          {voiceOn ? "🔊 Voice on" : "🔇 Voice off"}
+          {voiceOn ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
         </button>
       </header>
 
-      {practice && <p className="practice-banner">Practice mode · nothing is dialled or sent</p>}
+      {practice && (
+        <p className="practice-banner">
+          <FlaskConical aria-hidden /> Practice · nothing is dialled or sent
+        </p>
+      )}
 
       <main className="flow-main" id="main">
-        <div className="step-icon" aria-hidden>
-          {step.icon}
+        <div className="stack enter" key={stepId}>
+          <div className="step-head">
+            <span className={`badge-icon big ${step.icon === "done" ? "green" : "red"}`} aria-hidden>
+              <StepIconC strokeWidth={1.9} />
+            </span>
+            <div className="step-meta">
+              <span className="label">{stepNumber ? `Step ${String(stepNumber).padStart(2, "0")} / ${String(MAIN_PATH.length).padStart(2, "0")}` : "Side step"}</span>
+              <span className="mute small">{practice ? "Practice run" : "Stay with them. FREX is with you."}</span>
+            </div>
+          </div>
+          <h1 className="step-title" aria-live="assertive">
+            {step.title}
+          </h1>
+          <ul className="step-points">
+            {step.points.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
         </div>
-        <h1 className="step-title" aria-live="assertive">
-          {step.title}
-        </h1>
-        <ul className="step-points">
-          {step.points.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
 
         {step.timer && countdown > 0 && (
           <div className="countdown" aria-live="off">
-            <span>{countdown}</span> seconds
+            <span>{countdown}</span> seconds to check
           </div>
         )}
 
@@ -303,49 +367,64 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
         )}
 
         {stepId === "call" && (
-          <div className="call-step">
+          <div className="stack">
             <CallButtons practice={practice} onCall={(n) => call(n)} />
             {!practice && prefs.contacts.length > 0 && (
               <button className="btn btn-ghost" onClick={sendSms}>
-                ✉️ Text my emergency contacts {smsState && `· ${smsState}`}
+                <span className="btn-text">
+                  Text my emergency contacts
+                  {smsState && <small>{smsState}</small>}
+                </span>
+                <span className="btn-ico" aria-hidden>
+                  <Send />
+                </span>
               </button>
             )}
           </div>
         )}
 
-        {practice && step.practiceTip && <p className="tip">💡 {step.practiceTip}</p>}
+        {practice && step.practiceTip && (
+          <p className="note note-green">
+            <Lightbulb aria-hidden />
+            {step.practiceTip}
+          </p>
+        )}
 
-        <div className="options">
+        <div className="btns">
           {(practice && stepId === "handover" ? [] : step.options).map((option) => (
-            <button key={option.label} className={`btn btn-option btn-${option.tone ?? "neutral"}`} onClick={() => choose(option)}>
-              {option.label}
+            <button key={option.label} className={`btn ${OPTION_STYLE[option.tone ?? "neutral"]}`} onClick={() => choose(option)}>
+              <span className="btn-text">{option.label}</span>
+              <span className="btn-ico" aria-hidden>
+                {option.effect === "call767" ? <Phone /> : <ArrowRight />}
+              </span>
             </button>
           ))}
         </div>
 
         {stepId === "handover" && (
-          <section className="card handover">
-            <h2>{practice ? "What you practised" : "Summary for the paramedic"}</h2>
+          <section className="panel">
+            <span className="label">{practice ? "What you practised" : "Summary for the paramedic"}</span>
             <dl className="summary-grid">
               <dt>Started</dt>
-              <dd>{new Date(startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</dd>
+              <dd className="num">{new Date(startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</dd>
               {cprStart && (
                 <>
                   <dt>CPR</dt>
-                  <dd>
-                    started {elapsed(cprStart)} after collapse, {Math.floor(cprSeconds / 60)} min {cprSeconds % 60} s
+                  <dd className="num">
+                    started {elapsed(cprStart)} after collapse · {Math.floor(cprSeconds / 60)} min {cprSeconds % 60} s
                   </dd>
                 </>
               )}
               {practice && rhythm && (
                 <>
                   <dt>Rhythm</dt>
-                  <dd>
-                    {rhythm.avgRate}/min on average, {rhythm.inTargetPct}% of pushes in the 100 to 120 zone ({rhythm.taps} pushes)
+                  <dd className="num">
+                    {rhythm.avgRate}/min average · {rhythm.inTargetPct}% in the 100 to 120 zone ({rhythm.taps} pushes)
                   </dd>
                 </>
               )}
             </dl>
+            <hr className="hairline" />
             <ol className="timeline">
               {timeline.map((t, i) => (
                 <li key={i}>
@@ -357,53 +436,66 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
               <div className="quiz">
                 {!quizDone ? (
                   <>
-                    <h3>
-                      Quick check {quizIndex + 1}/{QUIZ.length}
-                    </h3>
+                    <span className="label">
+                      Quick check {quizIndex + 1} / {QUIZ.length}
+                    </span>
                     <p className="quiz-q">{QUIZ[quizIndex].q}</p>
-                    <div className="options">
+                    <div className="btns">
                       {QUIZ[quizIndex].options.map((o, i) => (
                         <button
                           key={o}
                           disabled={quizPicked !== null}
-                          className={`btn btn-option ${quizPicked === null ? "btn-neutral" : i === QUIZ[quizIndex].answer ? "btn-right" : i === quizPicked ? "btn-wrong" : "btn-neutral"}`}
+                          className={`btn btn-dark ${quizPicked === null ? "" : i === QUIZ[quizIndex].answer ? "btn-right" : i === quizPicked ? "btn-wrong" : ""}`}
                           onClick={() => {
                             setQuizPicked(i);
                             if (i === QUIZ[quizIndex].answer) setQuizScore((s) => s + 1);
                             void say(QUIZ[quizIndex].why);
                           }}
                         >
-                          {o}
+                          <span className="btn-text">{o}</span>
                         </button>
                       ))}
                     </div>
                     {quizPicked !== null && (
                       <>
-                        <p className="tip">{QUIZ[quizIndex].why}</p>
+                        <p className={`note ${quizPicked === QUIZ[quizIndex].answer ? "note-green" : "note-red"}`}>
+                          <Lightbulb aria-hidden />
+                          {QUIZ[quizIndex].why}
+                        </p>
                         <button
-                          className="btn btn-primary"
+                          className="btn btn-light"
                           onClick={() => {
                             setQuizPicked(null);
                             setQuizIndex((i) => i + 1);
                           }}
                         >
-                          Next
+                          <span className="btn-text">Next question</span>
+                          <span className="btn-ico" aria-hidden>
+                            <ArrowRight />
+                          </span>
                         </button>
                       </>
                     )}
                   </>
                 ) : (
-                  <div className="quiz-done">
-                    <h3>
-                      Practice complete: {quizScore}/{QUIZ.length}
-                    </h3>
-                    <p>Saved on this phone. Practise again in a few weeks so it stays automatic.</p>
-                    <div className="options">
-                      <Link className="btn btn-primary" href="/">
-                        Back home
+                  <div className="stack">
+                    <span className="label">Practice complete</span>
+                    <p className="score num">
+                      {quizScore}/{QUIZ.length}
+                    </p>
+                    <p className="mute">Saved on this phone. Practise again in a few weeks so it stays automatic.</p>
+                    <div className="btns">
+                      <Link className="btn btn-light" href="/">
+                        <span className="btn-text">Back home</span>
+                        <span className="btn-ico" aria-hidden>
+                          <ArrowRight />
+                        </span>
                       </Link>
-                      <button className="btn btn-neutral" onClick={() => window.location.reload()}>
-                        Practise again
+                      <button className="btn btn-dark" onClick={() => window.location.reload()}>
+                        <span className="btn-text">Practise again</span>
+                        <span className="btn-ico" aria-hidden>
+                          <RotateCcw />
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -413,37 +505,62 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
           </section>
         )}
 
-        {alertNote && <p className="warn">{alertNote}</p>}
+        {alertNote && (
+          <p className="note">
+            <TriangleAlert aria-hidden />
+            {alertNote}
+          </p>
+        )}
 
         {!practice && incident && <DispatchPanel incidentId={incident.id} onAccepted={onAccepted} initiallyOpen={stepId !== "cpr"} />}
 
         {stepId !== "handover" && (
-          <section className="card ask" aria-label="Ask FREX a question">
-            <div className="listen-row">
-              <span className={`mic ${listener.state === "listening" ? "mic-on" : ""}`} aria-hidden>
-                🎙️
-              </span>
-              <p className="listen-text" aria-live="polite">
-                {speaking
-                  ? "FREX is speaking…"
-                  : listener.state === "listening"
-                    ? listener.interim || heard
-                      ? `Heard: "${listener.interim || heard}"`
-                      : `Listening. Say ${voiceHint}, or ask a question.`
-                    : listener.state === "blocked"
-                      ? "Microphone blocked. Use the buttons, or allow the microphone."
-                      : listener.state === "unsupported"
-                        ? "Voice answers need Chrome or Edge. The buttons work everywhere."
-                        : prefs.listen
-                          ? "Getting ready to listen…"
-                          : "Listening is off."}
+          <section className="panel voice-dock" aria-label="Talk to FREX">
+            <div className="voice-state">
+              {speaking ? (
+                <span className="mic" aria-hidden>
+                  <span className="wave on">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </span>
+              ) : (
+                <span className={`mic ${listening ? "mic-on" : ""}`} aria-hidden>
+                  {listener.state === "blocked" || listener.state === "unsupported" || !prefs.listen ? <MicOff /> : <Mic />}
+                </span>
+              )}
+              <p aria-live="polite">
+                {speaking ? (
+                  <b>FREX is speaking</b>
+                ) : listening ? (
+                  listener.interim || heard ? (
+                    <>
+                      Heard <b>&ldquo;{listener.interim || heard}&rdquo;</b>
+                    </>
+                  ) : (
+                    <>
+                      <b>Listening.</b> Say {voiceHint}, or ask a question.
+                    </>
+                  )
+                ) : listener.state === "blocked" ? (
+                  "Microphone blocked. Use the buttons, or allow the microphone."
+                ) : listener.state === "unsupported" ? (
+                  "Voice answers need Chrome or Edge. The buttons work everywhere."
+                ) : prefs.listen ? (
+                  "Getting ready to listen…"
+                ) : (
+                  "Listening is off. Turn it on in Settings."
+                )}
               </p>
             </div>
             {answer && (
               <div className="answer" aria-live="polite">
                 <p className="answer-q">You asked: {answer.q}</p>
                 <p className="answer-a">{answer.a}</p>
-                <small className="muted">{answer.source === "ai" ? `Answered by AI (${config?.model})` : "Built-in answer (demo mode)"}</small>
+                <small className="dim">{answer.source === "ai" ? `Answered by AI (${config?.model})` : "Built-in answer"}</small>
               </div>
             )}
             <form
@@ -460,8 +577,8 @@ export function GuidedFlow({ practice = false }: { practice?: boolean }) {
                 placeholder="Ask anything, e.g. what if they vomit?"
                 aria-label="Type a question for FREX"
               />
-              <button className="btn btn-small" disabled={asking || !typed.trim()}>
-                {asking ? "…" : "Ask"}
+              <button className="icon-btn on" disabled={asking || !typed.trim()} aria-label="Ask">
+                <Send aria-hidden />
               </button>
             </form>
           </section>

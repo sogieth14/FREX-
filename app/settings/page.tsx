@@ -1,20 +1,23 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ArrowUpRight, Brain, Eye, Lock, MapPin, Mic2, Plus, ShieldCheck, Trash2, TriangleAlert, Volume2 } from "lucide-react";
 import { Disclaimer } from "@/components/CallButtons";
 import { Page } from "@/components/Nav";
 import { useConfig } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
+import { LINES } from "@/lib/voice-lines";
 import { speak, sttSupported, ttsSupported, unlockAudio } from "@/lib/client/voice";
 
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="toggle">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
         {label}
         {hint && <small>{hint}</small>}
       </span>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }
@@ -33,8 +36,8 @@ export default function SettingsPage() {
 
   return (
     <Page title="Settings">
-      <section className="card">
-        <h2>Voice</h2>
+      <section className="panel">
+        <span className="label">Voice</span>
         <Toggle label="Speak every step aloud" checked={prefs.voice} onChange={(v) => update({ voice: v })} />
         <Toggle
           label="Listen for spoken answers"
@@ -43,7 +46,7 @@ export default function SettingsPage() {
           onChange={(v) => update({ listen: v })}
         />
         <label className="field">
-          Speaking speed: {prefs.speechRate.toFixed(1)}×
+          Browser voice speed: {prefs.speechRate.toFixed(1)}×
           <input
             type="range"
             min={0.7}
@@ -53,42 +56,55 @@ export default function SettingsPage() {
             onChange={(e) => update({ speechRate: Number(e.target.value) })}
           />
         </label>
-        <button
-          className="btn btn-neutral"
-          onClick={() => {
-            unlockAudio();
-            void speak("This is how FREX sounds. Push hard and fast in the centre of the chest.", prefs.speechRate);
-          }}
-          disabled={!support.tts}
-        >
-          🔊 Test voice
-        </button>
+        <div className="btns-2">
+          <button
+            className="btn btn-dark btn-center"
+            onClick={() => {
+              unlockAudio();
+              void speak(LINES.voiceTest, prefs.speechRate);
+            }}
+            disabled={!support.tts}
+          >
+            <Volume2 aria-hidden size={20} />
+            <span className="btn-text">Test voice</span>
+          </button>
+          <Link className="btn btn-dark btn-center" href="/voice">
+            <Mic2 aria-hidden size={20} />
+            <span className="btn-text">Recordings</span>
+          </Link>
+        </div>
       </section>
 
-      <section className="card">
-        <h2>Display</h2>
+      <section className="panel">
+        <span className="label">Display</span>
         <Toggle label="Larger text" checked={prefs.largeText} onChange={(v) => update({ largeText: v })} />
         <Toggle label="High contrast" checked={prefs.highContrast} onChange={(v) => update({ highContrast: v })} />
       </section>
 
-      <section className="card">
-        <h2>You and your emergency contacts</h2>
+      <section className="panel">
+        <span className="label">You and your emergency contacts</span>
         <label className="field">
           Your first name (shown to responders and in texts)
           <input value={prefs.name} maxLength={40} onChange={(e) => update({ name: e.target.value })} placeholder="Optional" />
         </label>
-        <ul className="contacts">
-          {prefs.contacts.map((c, i) => (
-            <li key={`${c.phone}-${i}`}>
-              <span>
-                {c.name} · {c.phone}
-              </span>
-              <button className="btn btn-small btn-ghost" onClick={() => update({ contacts: prefs.contacts.filter((_, j) => j !== i) })}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
+        {prefs.contacts.length > 0 && (
+          <ul className="contacts">
+            {prefs.contacts.map((c, i) => (
+              <li key={`${c.phone}-${i}`}>
+                <span>
+                  {c.name} <span className="mute num">· {c.phone}</span>
+                </span>
+                <button
+                  className="icon-btn"
+                  aria-label={`Remove ${c.name}`}
+                  onClick={() => update({ contacts: prefs.contacts.filter((_, j) => j !== i) })}
+                >
+                  <Trash2 aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {prefs.contacts.length < 5 && (
           <form
             className="contact-form"
@@ -108,55 +124,79 @@ export default function SettingsPage() {
               inputMode="tel"
               aria-label="Contact phone"
             />
-            <button className="btn btn-small btn-primary">Add</button>
+            <button className="icon-btn on" aria-label="Add contact">
+              <Plus aria-hidden />
+            </button>
           </form>
         )}
-        <p className="muted small">
-          {config?.integrations.sms
-            ? "Texts are sent through Twilio."
-            : "No Twilio keys: FREX opens your own SMS app with the message ready."}
+        <p className="dim small">
+          {config?.integrations.sms ? "Texts are sent through Twilio." : "No Twilio keys: FREX opens your own SMS app with the message ready."}
         </p>
       </section>
 
-      <section className="card">
-        <h2>Demo</h2>
+      <section className="panel">
+        <span className="label">Demo</span>
         <Toggle
           label="Add simulated responders to each emergency"
-          hint="Seven pretend volunteers around the scene so the nearest-responder alert can be shown anywhere. Real on-call responders are always included."
+          hint="Seven pretend volunteers around the scene, so the nearest-responder alert can be shown anywhere. Real on-call responders are always included."
           checked={prefs.simulateResponders}
           onChange={(v) => update({ simulateResponders: v })}
         />
       </section>
 
-      <section className="card">
-        <h2>What is live on this server</h2>
+      <section className="panel">
+        <span className="label">What is live on this server</span>
         <ul className="status-list">
-          <li>AI guidance and questions {status(config?.integrations.ai, `Claude (${config?.model})`, "Demo: built-in cards")}</li>
-          <li>Voice notes to text {status(config?.integrations.transcription, "Whisper", "Browser speech only")}</li>
+          <li>AI guidance and questions {status(config?.integrations.ai, `Claude`, "Built-in cards")}</li>
+          <li>Voice notes to text {status(config?.integrations.transcription, "Whisper", "Browser only")}</li>
           <li>SMS to contacts {status(config?.integrations.sms, "Twilio", "Phone's SMS app")}</li>
-          <li>Responder alerts {status(config?.store === "supabase", "Supabase realtime", "This server, live (SSE)")}</li>
+          <li>Responder alerts {status(config?.store === "supabase", "Supabase", "This server (SSE)")}</li>
         </ul>
         {config?.hostedWithoutDatabase && (
-          <p className="warn">This hosted copy has no Supabase settings, so responder alerts are not shared between phones.</p>
+          <p className="note">
+            <TriangleAlert aria-hidden />
+            This hosted copy has no Supabase settings, so responder alerts are not shared between phones.
+          </p>
         )}
       </section>
 
-      <section className="card">
-        <h2>Responsible AI and privacy</h2>
+      <section className="panel">
+        <span className="label">Responsible AI and privacy</span>
         <ul className="plain">
           <li>
-            <strong>The core CPR guidance is fixed, not generated.</strong> The collapse steps follow published lay-rescuer guidance
-            (ILCOR / Red Cross) and work with no AI and no internet once loaded. AI is only used to answer your questions and for
-            &ldquo;other emergency&rdquo; guidance, and it falls back to built-in answers if it fails.
+            <ShieldCheck aria-hidden />
+            <span>
+              <strong>The CPR guidance is fixed, not generated.</strong> The collapse steps follow published lay-rescuer guidance (ILCOR /
+              Red Cross) and work with no AI. AI only answers your questions and writes &ldquo;other emergency&rdquo; guidance, and falls
+              back to built-in answers if it fails.
+            </span>
           </li>
-          <li>AI answers can be wrong. If the ambulance call-taker tells you something different, follow them.</li>
-          <li>Settings, contacts and practice results stay on this phone. FREX has no accounts.</li>
           <li>
-            Your location is sent only when you raise an alert (to find responders) or while you are on call as a responder. Photos and
-            descriptions are sent to the AI only when you ask for guidance, and are not stored.
+            <Brain aria-hidden />
+            <span>AI answers can be wrong. If the ambulance call-taker tells you something different, follow them.</span>
           </li>
-          <li>Simulated responders are clearly labelled &ldquo;demo&rdquo;.</li>
+          <li>
+            <Lock aria-hidden />
+            <span>Settings, contacts and practice results stay on this phone. FREX has no accounts.</span>
+          </li>
+          <li>
+            <MapPin aria-hidden />
+            <span>
+              Your location is sent only when you raise an alert or while you are on call. Photos and descriptions go to the AI only when you
+              ask for guidance, and are not stored.
+            </span>
+          </li>
+          <li>
+            <Eye aria-hidden />
+            <span>Simulated responders are always labelled &ldquo;demo&rdquo;.</span>
+          </li>
         </ul>
+        <Link className="btn btn-ghost" href="/voice">
+          <span className="btn-text">Every line FREX speaks</span>
+          <span className="btn-ico" aria-hidden>
+            <ArrowUpRight />
+          </span>
+        </Link>
       </section>
       <Disclaimer />
     </Page>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CPR_BPM, CPR_PROMPTS, CPR_TARGET } from "@/lib/scenario";
 import { useMetronome, vibrate } from "@/lib/client/voice";
+import { LINES } from "@/lib/voice-lines";
 
 export interface RhythmStats {
   taps: number;
@@ -65,10 +66,10 @@ export function CprCoach({
     !practice || recent.length < 3
       ? null
       : rate < CPR_TARGET.min
-        ? { text: "Faster", tone: "slow" }
+        ? { text: LINES.rhythmFaster, tone: "slow" }
         : rate > CPR_TARGET.max
-          ? { text: "Slow down a little", tone: "fast" }
-          : { text: "Good rhythm", tone: "good" };
+          ? { text: LINES.rhythmSlower, tone: "fast" }
+          : { text: LINES.rhythmGood, tone: "good" };
 
   const lastFeedback = useRef("");
   useEffect(() => {
@@ -118,15 +119,15 @@ export function CprCoach({
           <span className="stat-num">
             {mm}:{ss}
           </span>
-          <span className="stat-label">CPR time</span>
+          <span className="label">CPR time</span>
         </div>
         <div>
           <span className="stat-num">{practice ? taps.length : beat}</span>
-          <span className="stat-label">{practice ? "your pushes" : "pushes"}</span>
+          <span className="label">{practice ? "your pushes" : "pushes"}</span>
         </div>
         <div>
-          <span className="stat-num">{practice ? rate || "—" : CPR_BPM}</span>
-          <span className="stat-label">per minute</span>
+          <span className="stat-num">{practice ? rate || "--" : CPR_BPM}</span>
+          <span className="label">per minute</span>
         </div>
       </div>
 
@@ -145,7 +146,7 @@ export function CprCoach({
             </>
           ) : (
             <>
-              <strong>PUSH</strong>
+              <strong className="push">PUSH</strong>
               <small>{beat === 0 ? 0 : ((beat - 1) % 30) + 1} / 30</small>
             </>
           )}
@@ -153,7 +154,7 @@ export function CprCoach({
       </button>
 
       {practice && (
-        <p className="muted center">
+        <p className="mute center small">
           Kneel at a firm cushion, push with straight arms, and tap the circle on every push. Target {CPR_TARGET.min} to{" "}
           {CPR_TARGET.max} per minute.
         </p>

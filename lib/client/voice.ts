@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { voiceIdFor } from "@/lib/voice-lines";
 
 /**
  * Voice-first helpers. All of it runs in the browser with no key:
@@ -34,10 +35,110 @@ if (typeof window !== "undefined" && window.speechSynthesis) {
 
 export const ttsSupported = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
-/** Speaks `text`, cancelling anything still being said. Resolves when finished. */
-export function speak(text: string, rate = 1): Promise<void> {
+// ---------------------------------------------------------------------------
+// Human recordings (public/voice/<id>.mp3), played through Web Audio so they
+// start instantly once the first tap has unlocked sound.
+// ---------------------------------------------------------------------------
+
+let recordings: Promise<Record<string, string> | null> | null = null;
+const buffers = new Map<string, Promise<AudioBuffer | null>>();
+let currentSource: AudioBufferSourceNode | null = null;
+let currentDone: (() => void) | null = null;
+let speakToken = 0;
+
+/** Which lines have a recording. Null means "unknown, probe for .mp3". */
+export function loadRecordings(force = false) {
+  if (!recordings || force) {
+    recordings = fetch("/api/voice", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ files: Record<string, string> | null }>) : { files: null }))
+      .then((d) => d.files)
+      .catch(() => null);
+  }
+  return recordings;
+}
+
+async function recordingUrl(id: string): Promise<string | null> {
+  const files = await loadRecordings();
+  // Listed recordings come through the API so new files work without a rebuild.
+  if (files) return files[id] ? `/api/voice/${files[id]}` : null;
+  return `/voice/${id}.mp3`;
+}
+
+function bufferFor(id: string): Promise<AudioBuffer | null> {
+  let pending = buffers.get(id);
+  if (!pending) {
+    pending = (async () => {
+      const ctx = audioContext();
+      const url = await recordingUrl(id);
+      if (!ctx || !url) return null;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        return await ctx.decodeAudioData(await res.arrayBuffer());
+      } catch {
+        return null;
+      }
+    })();
+    buffers.set(id, pending);
+  }
+  return pending;
+}
+
+/** Fetch and decode recordings ahead of time, e.g. the next steps. */
+export function preloadLines(texts: string[]) {
+  for (const text of texts) {
+    const id = voiceIdFor(text);
+    if (id) void bufferFor(id);
+  }
+}
+
+function playBuffer(buffer: AudioBuffer, token: number): Promise<void> {
   return new Promise((resolve) => {
-    if (!ttsSupported() || !text) return resolve();
+    const ctx = audioContext();
+    if (!ctx || token !== speakToken) return resolve();
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    currentSource = source;
+    currentDone = resolve;
+    source.onended = () => {
+      if (currentSource === source) {
+        currentSource = null;
+        currentDone = null;
+      }
+      resolve();
+    };
+    source.start();
+  });
+}
+
+/** True when a human recording exists for this exact line. */
+export async function hasRecording(text: string) {
+  const id = voiceIdFor(text);
+  return Boolean(id && (await bufferFor(id)));
+}
+
+/**
+ * Says `text`, cancelling anything still being said. Plays the human
+ * recording when there is one, otherwise the browser voice. Resolves when
+ * finished.
+ */
+export async function speak(text: string, rate = 1): Promise<void> {
+  if (!text) return;
+  stopSpeaking();
+  const token = ++speakToken;
+  const id = voiceIdFor(text);
+  if (id) {
+    const buffer = await bufferFor(id);
+    if (token !== speakToken) return;
+    if (buffer) return playBuffer(buffer, token);
+  }
+  return speakWithBrowser(text, rate, token);
+}
+
+function speakWithBrowser(text: string, rate: number, token: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (!ttsSupported() || token !== speakToken) return resolve();
     const synth = window.speechSynthesis;
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
@@ -61,6 +162,19 @@ export function speak(text: string, rate = 1): Promise<void> {
 }
 
 export function stopSpeaking() {
+  speakToken += 1;
+  if (currentSource) {
+    const source = currentSource;
+    const done = currentDone;
+    currentSource = null;
+    currentDone = null;
+    try {
+      source.stop();
+    } catch {
+      /* already stopped */
+    }
+    done?.();
+  }
   if (ttsSupported()) window.speechSynthesis.cancel();
 }
 
@@ -187,20 +301,28 @@ export function useDictation(lang = "en-NG") {
 // ---------------------------------------------------------------------------
 
 let sharedContext: AudioContext | null = null;
-/** Create/resume audio inside a tap so mobile browsers allow sound. */
-export function unlockAudio() {
+
+function audioContext() {
   if (typeof window === "undefined") return null;
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
   sharedContext ??= new Ctx();
-  if (sharedContext.state === "suspended") void sharedContext.resume();
+  return sharedContext;
+}
+
+/** Create/resume audio inside a tap so mobile browsers allow sound. */
+export function unlockAudio() {
+  const ctx = audioContext();
+  if (!ctx) return null;
+  if (ctx.state === "suspended") void ctx.resume();
+  void loadRecordings();
   // A silent utterance also unlocks speech on iOS.
   if (ttsSupported() && !window.speechSynthesis.speaking) {
     const u = new SpeechSynthesisUtterance(" ");
     u.volume = 0;
     window.speechSynthesis.speak(u);
   }
-  return sharedContext;
+  return ctx;
 }
 
 export function beep(frequency = 880, duration = 0.05, volume = 0.35) {

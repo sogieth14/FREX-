@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import { Manrope } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { PrefsApplier } from "@/components/PrefsApplier";
+
+const manrope = Manrope({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-manrope", display: "swap" });
 
 export const metadata: Metadata = {
   title: "FREX · First aid, guided by voice",
@@ -14,12 +17,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#d92d3a",
+  themeColor: "#0d1012",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-NG">
+    <html lang="en-NG" className={manrope.variable}>
       <body>
         <a className="skip" href="#main">
           Skip to content

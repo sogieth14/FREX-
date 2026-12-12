@@ -12,7 +12,7 @@ export interface MapMarker {
 }
 
 /**
- * OpenStreetMap via Leaflet (no key needed). Shows the scene, the current
+ * OpenStreetMap data with CARTO dark tiles via Leaflet (no key needed). Shows the scene, the current
  * search radius, and responders coloured by alert status.
  */
 export function LiveMap({
@@ -40,9 +40,10 @@ export function LiveMap({
       if (cancelled || !host.current || mapRef.current) return;
       leafletRef.current = L;
       const map = L.map(host.current, { zoomControl: false, attributionControl: true }).setView([center.lat, center.lng], 15);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
         maxZoom: 19,
-        attribution: "© OpenStreetMap",
+        subdomains: "abcd",
+        attribution: "© OpenStreetMap © CARTO",
       }).addTo(map);
       L.control.zoom({ position: "bottomright" }).addTo(map);
       layerRef.current = L.layerGroup().addTo(map);
@@ -67,18 +68,18 @@ export function LiveMap({
       L.circle([center.lat, center.lng], {
         radius: radiusM,
         color: "#d92d3a",
-        weight: 2,
+        weight: 1.5,
         dashArray: "6 6",
         fillColor: "#d92d3a",
-        fillOpacity: 0.06,
+        fillOpacity: 0.08,
       }).addTo(layer);
     }
     for (const m of markers) {
       const icon = L.divIcon({
         className: "",
         html: `<div class="pin pin-${m.kind}" title="${m.label.replace(/"/g, "")}"><span></span></div>`,
-        iconSize: [26, 26],
-        iconAnchor: [13, 13],
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
       });
       L.marker([m.lat, m.lng], { icon, keyboard: false, title: m.label }).bindTooltip(m.label, { direction: "top", offset: [0, -12] }).addTo(layer);
     }

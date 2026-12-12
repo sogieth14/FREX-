@@ -2,18 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { GraduationCap, House, Radio, SlidersHorizontal } from "lucide-react";
+import { useConfig } from "@/lib/client/live";
 
 const LINKS = [
-  { href: "/", label: "Help now", icon: "🆘" },
-  { href: "/practice", label: "Practise", icon: "🎓" },
-  { href: "/responder", label: "Responder", icon: "🧑‍⚕️" },
-  { href: "/settings", label: "Settings", icon: "⚙️" },
+  { href: "/", label: "Help now", Icon: House },
+  { href: "/practice", label: "Practise", Icon: GraduationCap },
+  { href: "/responder", label: "Responder", Icon: Radio },
+  { href: "/settings", label: "Settings", Icon: SlidersHorizontal },
 ];
 
 /** FREX mark: an open compression ring with a heartbeat dot in the opening. */
-export function FrexLogo({ size = 28, color = "#D92D3A" }: { size?: number; color?: string }) {
+export function FrexLogo({ size = 28, color = "#D92D3A", className }: { size?: number; color?: string; className?: string }) {
   return (
-    <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden focusable="false">
+    <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden focusable="false" className={className}>
       <path d="M 89.507 43.743 A 40 40 0 1 1 56.257 10.493" fill="none" stroke={color} strokeWidth="16" strokeLinecap="round" />
       <circle cx="78.284" cy="21.716" r="9" fill={color} />
     </svg>
@@ -23,11 +25,21 @@ export function FrexLogo({ size = 28, color = "#D92D3A" }: { size?: number; colo
 export function Brand() {
   return (
     <Link href="/" className="brand" aria-label="FREX home">
-      <span className="brand-mark" aria-hidden>
-        <FrexLogo size={28} />
-      </span>
+      <FrexLogo size={26} />
       <span className="brand-name">FREX</span>
     </Link>
+  );
+}
+
+function ModeChip() {
+  const config = useConfig();
+  if (!config) return null;
+  const ai = config.integrations.ai;
+  return (
+    <span className={`mode-chip ${ai ? "on" : ""}`} title={ai ? "AI answers are on" : "No API key: built-in answers"}>
+      <i aria-hidden />
+      {ai ? "AI on" : "Demo mode"}
+    </span>
   );
 }
 
@@ -35,10 +47,10 @@ export function Nav() {
   const path = usePathname();
   return (
     <nav className="tabbar" aria-label="Main">
-      {LINKS.map((l) => (
-        <Link key={l.href} href={l.href} className={path === l.href ? "tab tab-on" : "tab"} aria-current={path === l.href ? "page" : undefined}>
-          <span aria-hidden>{l.icon}</span>
-          {l.label}
+      {LINKS.map(({ href, label, Icon }) => (
+        <Link key={href} href={href} className={path === href ? "tab tab-on" : "tab"} aria-current={path === href ? "page" : undefined}>
+          <Icon aria-hidden strokeWidth={1.9} />
+          {label}
         </Link>
       ))}
     </nav>
@@ -51,6 +63,7 @@ export function Page({ children, title }: { children: React.ReactNode; title?: s
       <header className="topbar">
         <Brand />
         {title && <span className="topbar-title">{title}</span>}
+        <ModeChip />
       </header>
       <main id="main" className="page-main">
         {children}
