@@ -20,6 +20,10 @@ export interface Prefs {
   contacts: Contact[];
   /** First-run setup done (name, contacts, permissions). */
   onboarded?: boolean;
+  /** Demo mode: SOS runs fully but never rings 112/767; texts are marked as a demo. */
+  demoMode: boolean;
+  /** The number SOS calls. */
+  emergencyNumber: "112" | "767";
   practice: { completedAt?: number; bestRhythm?: number; quizScore?: number; runs: number };
   responder: { id?: string; token?: string; name?: string; role?: string; phone?: string; sharePhone?: boolean };
 }
@@ -34,6 +38,8 @@ export const DEFAULT_PREFS: Prefs = {
   highContrast: false,
   simulateResponders: true,
   contacts: [],
+  demoMode: true,
+  emergencyNumber: "112",
   practice: { runs: 0 },
   responder: {},
 };

@@ -39,6 +39,29 @@ export default function SettingsPage() {
 
   return (
     <Page title="Settings">
+      <section className="panel" id="sos-mode">
+        <span className="label">When SOS is pressed</span>
+        <Toggle
+          label="Demo mode"
+          hint={
+            prefs.demoMode
+              ? `On: SOS does everything except ring ${prefs.emergencyNumber}. Texts to your contacts start with [FREX DEMO]. Use this for testing and demos.`
+              : `Off: SOS really calls ${prefs.emergencyNumber} and texts your contacts.`
+          }
+          checked={prefs.demoMode}
+          onChange={(v) => {
+            if (!v && !window.confirm(`Turn off demo mode? From now on, pressing SOS really calls ${prefs.emergencyNumber}.`)) return;
+            update({ demoMode: v });
+          }}
+        />
+        <label className="field">
+          Number SOS calls
+          <select value={prefs.emergencyNumber} onChange={(e) => update({ emergencyNumber: e.target.value as "112" | "767" })}>
+            <option value="112">112, national emergency line</option>
+            <option value="767">767, Lagos State emergency line</option>
+          </select>
+        </label>
+      </section>
       <InstallPanel />
       <section className="panel">
         <span className="label">Voice</span>

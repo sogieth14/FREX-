@@ -7,7 +7,7 @@
  * (sms: links) are used. No Capacitor npm package is needed on the web side.
  */
 type PermState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
-type Perms = { sms: PermState; location: PermState };
+type Perms = { sms: PermState; location: PermState; phone?: PermState };
 
 interface CapWindow {
   androidBridge?: unknown;
@@ -60,5 +60,19 @@ export async function nativeSendSms(phones: string[], message: string): Promise<
     return await call<{ sent: number; failed: string[] }>("send", { phones, message });
   } catch (e) {
     return { sent: 0, failed: phones, error: (e as Error).message };
+  }
+}
+
+/**
+ * Starts the emergency call. `direct` is true when the call was placed with no
+ * tap; for numbers Android treats as emergency numbers (112) Android only lets
+ * apps open the dialer with the number filled in.
+ */
+export async function nativeCall(number: string): Promise<{ direct: boolean; emergency: boolean } | { error: string } | null> {
+  if (!isNativeApp()) return null;
+  try {
+    return await call<{ direct: boolean; emergency: boolean }>("call", { number });
+  } catch (e) {
+    return { error: (e as Error).message };
   }
 }

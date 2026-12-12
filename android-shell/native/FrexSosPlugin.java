@@ -2,6 +2,10 @@ package ng.frex.app;
 
 import android.Manifest;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.telephony.PhoneNumberUtils;
+import android.telephony.TelephonyManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -29,6 +33,7 @@ import java.util.ArrayList;
     name = "FrexSos",
     permissions = {
         @Permission(alias = "sms", strings = { Manifest.permission.SEND_SMS }),
+        @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE }),
         @Permission(alias = "location", strings = { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION })
     }
 )
@@ -38,6 +43,7 @@ public class FrexSosPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("sms", getPermissionState("sms").toString());
         r.put("location", getPermissionState("location").toString());
+        r.put("phone", getPermissionState("phone").toString());
         return r;
     }
 
@@ -52,7 +58,7 @@ public class FrexSosPlugin extends Plugin {
 
     @PluginMethod
     public void requestAll(PluginCall call) {
-        if (granted("sms") && granted("location")) {
+        if (granted("sms") && granted("location") && granted("phone")) {
             call.resolve(states());
             return;
         }
@@ -111,6 +117,56 @@ public class FrexSosPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("sent", sent);
         r.put("failed", failed);
+        call.resolve(r);
+    }
+
+    // --------------------------------------------------------------- Call
+
+    /**
+     * Calls the number. Android only lets apps place a call straight away for
+     * ordinary numbers (CALL_PHONE). Numbers the SIM/network lists as emergency
+     * numbers (112 always) are blocked for apps by Android itself, so for those
+     * the phone dialer opens with the number typed in and one tap rings it.
+     */
+    @PluginMethod
+    public void call(PluginCall call) {
+        if (!granted("phone")) {
+            requestPermissionForAlias("phone", call, "phoneDone");
+            return;
+        }
+        doCall(call);
+    }
+
+    @PermissionCallback
+    private void phoneDone(PluginCall call) {
+        doCall(call);
+    }
+
+    private void doCall(PluginCall call) {
+        String number = call.getString("number", "112").replaceAll("[^0-9+]", "");
+        boolean emergency = false;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                TelephonyManager tm = (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+                if (tm != null) emergency = tm.isEmergencyNumber(number);
+            } else {
+                emergency = PhoneNumberUtils.isEmergencyNumber(number);
+            }
+        } catch (Exception ignored) {
+        }
+        boolean direct = granted("phone") && !emergency;
+        Intent intent = new Intent(direct ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + number));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getActivity().startActivity(intent);
+        } catch (Exception e) {
+            call.reject("Could not open the phone app.");
+            return;
+        }
+        JSObject r = new JSObject();
+        r.put("direct", direct);
+        r.put("emergency", emergency);
+        r.put("number", number);
         call.resolve(r);
     }
 

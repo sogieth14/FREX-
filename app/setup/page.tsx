@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, MapPin, MessageSquareText, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRight, CheckCircle2, MapPin, MessageSquareText, Phone, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Page } from "@/components/Nav";
 import { usePrefs } from "@/lib/client/prefs";
 import { isNativeApp, nativePermissions } from "@/lib/client/native";
@@ -24,7 +24,7 @@ export default function SetupPage() {
   const [cPhone, setCPhone] = useState("");
   const [error, setError] = useState("");
   const [native, setNative] = useState(false);
-  const [perms, setPerms] = useState<{ sms: Perm; location: Perm }>({ sms: "unknown", location: "unknown" });
+  const [perms, setPerms] = useState<{ sms: Perm; location: Perm; phone?: Perm }>({ sms: "unknown", location: "unknown", phone: "unknown" });
 
   useEffect(() => {
     if (!ready) return;
@@ -166,10 +166,20 @@ export default function SetupPage() {
               {ok(perms.sms) && <CheckCircle2 aria-label="Allowed" />}
             </li>
           )}
+          {native && (
+            <li className={ok(perms.phone ?? "unknown") ? "on" : ""}>
+              <Phone aria-hidden />
+              <span className="grow">
+                <strong>Phone calls</strong>
+                <small>So SOS can start the emergency call straight away.</small>
+              </span>
+              {ok(perms.phone ?? "unknown") && <CheckCircle2 aria-label="Allowed" />}
+            </li>
+          )}
         </ul>
-        {!(ok(perms.location) && (!native || ok(perms.sms))) && (
+        {!(ok(perms.location) && (!native || (ok(perms.sms) && ok(perms.phone ?? "unknown")))) && (
           <button className="btn btn-light" onClick={() => void askPermissions()}>
-            <span className="btn-text">Allow {native ? "location and SMS" : "location"}</span>
+            <span className="btn-text">Allow {native ? "location, SMS and calls" : "location"}</span>
             <span className="btn-ico" aria-hidden>
               <CheckCircle2 />
             </span>

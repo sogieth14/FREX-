@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { CallButtons, Disclaimer } from "@/components/CallButtons";
 import { InstructionClip } from "@/components/InstructionClip";
-import { AutoSos } from "@/components/AutoSos";
+import { AutoSos, DEMO_PREFIX } from "@/components/AutoSos";
 import { isNativeApp, nativeLocate } from "@/lib/client/native";
 import { Page } from "@/components/Nav";
 import { CONDITIONS, CONDITION_IDS, matchConditions, planFor, smsLink, sosMessage, type AidStep, type ConditionId } from "@/lib/first-aid";
@@ -162,9 +162,14 @@ export default function SosPage() {
     if (stage !== "who") return;
     vibrate([200, 100, 200]);
     if (isNativeApp()) void nativeLocate(9000); // warm up GPS while they decide
-    const started = Date.now();
+    // Only time on screen counts: while the emergency call covers FREX, the question waits.
+    let shown = 0;
+    let last = Date.now();
     const t = setInterval(() => {
-      const remaining = ASK_SECONDS - Math.floor((Date.now() - started) / 1000);
+      const now = Date.now();
+      if (document.visibilityState === "visible") shown += now - last;
+      last = now;
+      const remaining = ASK_SECONDS - Math.floor(shown / 1000);
       setLeft(Math.max(0, remaining));
       if (remaining <= 0) {
         clearInterval(t);
@@ -343,7 +348,7 @@ export default function SosPage() {
   const sms = prefs.contacts.length
     ? smsLink(
         prefs.contacts.map((c) => c.phone),
-        sosMessage({ name: prefs.name, condition: smsText, lat: position?.lat, lng: position?.lng, accuracy: position?.accuracy }),
+        (prefs.demoMode ? DEMO_PREFIX : "") + sosMessage({ name: prefs.name, condition: smsText, lat: position?.lat, lng: position?.lng, accuracy: position?.accuracy }),
       )
     : null;
   const canAdd = shots.length < MAX_CLIPS && sizeOf(shots) < BUDGET - 600_000;
@@ -351,6 +356,11 @@ export default function SosPage() {
 
   return (
     <Page title="SOS">
+      {/* In the app: the emergency call and the texts to contacts start the moment SOS opens. */}
+      <div className="auto-wrap">
+        <AutoSos call />
+      </div>
+
       {stage === "who" && (
         <section className="who enter" aria-labelledby="who-q">
           <h1 id="who-q" className="who-q">
@@ -380,7 +390,6 @@ export default function SosPage() {
       {stage !== "who" && (
       <section className="sos-top">
         <CallButtons compact />
-        <AutoSos condition={whoText} />
         {native ? null : sms ? (
           <a className="btn btn-dark btn-sm sos-sms" href={sms}>
             <span className="btn-text">
