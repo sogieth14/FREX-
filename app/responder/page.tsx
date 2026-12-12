@@ -7,10 +7,49 @@ import { Page } from "@/components/Nav";
 import { LAGOS_DEFAULT, distanceMeters, etaMinutes, formatDistance, offsetPoint } from "@/lib/geo";
 import { postJson, useConfig, useLive } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
-import { beep, speak, unlockAudio, useListener } from "@/lib/client/voice";
+import { speak, unlockAudio, useListener } from "@/lib/client/voice";
 import { haptic, vibratePattern } from "@/lib/client/haptics";
 import type { Alert, Incident } from "@/lib/types";
 import { LINES } from "@/lib/voice-lines";
+
+/**
+ * A loud, continuous wailing siren (rising and falling 600–1300 Hz) from the
+ * Web Audio API. Returns a function that stops it.
+ */
+function startSiren(): () => void {
+  const ctx = unlockAudio();
+  if (!ctx) return () => {};
+  const osc = ctx.createOscillator();
+  const lfo = ctx.createOscillator();
+  const depth = ctx.createGain();
+  const tone = ctx.createBiquadFilter();
+  const out = ctx.createGain();
+  osc.type = "sawtooth";
+  osc.frequency.value = 950;
+  lfo.type = "triangle";
+  lfo.frequency.value = 0.45; // one rise and fall about every 2.2 s
+  depth.gain.value = 350;
+  tone.type = "lowpass";
+  tone.frequency.value = 3200;
+  out.gain.setValueAtTime(0.0001, ctx.currentTime);
+  out.gain.exponentialRampToValueAtTime(0.7, ctx.currentTime + 0.15);
+  lfo.connect(depth).connect(osc.frequency);
+  osc.connect(tone).connect(out).connect(ctx.destination);
+  osc.start();
+  lfo.start();
+  let stopped = false;
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    try {
+      out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+      osc.stop(ctx.currentTime + 0.3);
+      lfo.stop(ctx.currentTime + 0.3);
+    } catch {
+      /* already stopped */
+    }
+  };
+}
 
 interface Row {
   alert: Alert;
@@ -133,46 +172,31 @@ export default function ResponderPage() {
     };
   }, [onCall]);
 
-  // A new alert rings like an incoming call: ringtone and vibration repeat
-  // until it is accepted, declined or times out. Notify and speak once.
+  // A new alert sounds a continuous siren and repeats a strong vibration
+  // until the responder answers (or the 30 s timeout passes it on). No voice.
   const pendingId = pending?.alert.id;
   useEffect(() => {
     if (!pending || !pendingId) return;
     const first = !seen.current.has(pendingId);
     seen.current.add(pendingId);
-    let stop = false;
-    let quiet = false; // while the voice line plays
-    const ring = () => {
-      if (stop) return;
-      vibratePattern([600, 300, 600], true);
-      if (!quiet) {
-        // Two short bursts of a two-tone trill, like a phone ringing.
-        for (let i = 0; i < 8; i++) setTimeout(() => !stop && beep(i % 2 ? 640 : 800, 0.07, 0.6), i * 80);
-        for (let i = 0; i < 8; i++) setTimeout(() => !stop && beep(i % 2 ? 640 : 800, 0.07, 0.6), 900 + i * 80);
-      }
-    };
-    ring();
-    const t = setInterval(ring, 2500);
-    if (first) {
-      const text = `Emergency ${formatDistance(pending.alert.distanceM)} away. ${pending.incident?.condition ?? ""} Say accept, or decline.`;
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try {
-          new Notification("FREX emergency nearby", { body: text, tag: pendingId, requireInteraction: true });
-        } catch {
-          /* some mobiles need the service worker; the page alert still shows */
-        }
-      }
-      if (prefs.voice) {
-        setTimeout(() => {
-          if (stop) return;
-          quiet = true;
-          void speak(LINES.responderAlert, prefs.speechRate).finally(() => (quiet = false));
-        }, 2200);
+    const stopSiren = startSiren();
+    const buzz = () => vibratePattern([800, 200, 800], true);
+    buzz();
+    const t = setInterval(buzz, 2000);
+    if (first && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try {
+        new Notification("FREX emergency nearby", {
+          body: `Emergency ${formatDistance(pending.alert.distanceM)} away. Open FREX to accept or decline.`,
+          tag: pendingId,
+          requireInteraction: true,
+        });
+      } catch {
+        /* some mobiles need the service worker; the page alert still shows */
       }
     }
     return () => {
-      stop = true;
       clearInterval(t);
+      stopSiren();
       vibratePattern(0, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
