@@ -16,6 +16,7 @@ const Body = z.object({
   action: z.enum(["tick", "resolve", "cancel", "update"]),
   condition: z.string().trim().min(1).max(300).optional(),
   severity: z.enum(["Low", "Moderate", "High", "Critical"]).optional(),
+  who: z.enum(["me", "other"]).optional(),
 });
 
 /**
@@ -31,7 +32,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     parsed.data.action === "tick"
       ? advance(s, params.id)
       : parsed.data.action === "update"
-        ? updateIncident(s, params.id, { condition: parsed.data.condition, severity: parsed.data.severity })
+        ? updateIncident(s, params.id, { condition: parsed.data.condition, severity: parsed.data.severity, who: parsed.data.who })
         : closeIncident(s, params.id, parsed.data.action === "resolve" ? "resolved" : "cancelled"),
   );
   if (!result) return json({ error: "Not found" }, 404);

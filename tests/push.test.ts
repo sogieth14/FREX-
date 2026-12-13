@@ -66,6 +66,26 @@ describe("lock-screen alerts", () => {
     expect(await respond(store, incident.id, "ada", "accept", T0 + 55_000)).toMatch(/already/);
   });
 
+  it("writes a lock-screen message with who, what, how far, which way and where", async () => {
+    const { alertMessage } = await import("@/lib/server/alert-text");
+    const store = new MemoryStore();
+    const ada = responder("ada", 1_200);
+    await store.saveResponder(ada);
+    const incident = await createIncident(
+      store,
+      { ...LAGOS_DEFAULT, simulate: false, reporterName: "Tolu", condition: "[DEMO] From the video: Adult collapsed, not breathing" },
+      T0,
+    );
+    incident.who = "other";
+    incident.place = "Sabo, Yaba";
+    const [alert] = await store.listAlerts(incident.id);
+    const msg = alertMessage(incident, alert, ada, T0 + 2 * 60_000);
+    expect(msg.title).toBe("DEMO · EMERGENCY · 1.2 km from you");
+    expect(msg.body).toBe(
+      "Tolu is with a person who needs help. Adult collapsed, not breathing. 1.2 km south-west of you, near Sabo, Yaba, about 5 min away. Nobody is on the way yet (2 min). Tap to accept or decline.",
+    );
+  });
+
   it("signs a VAPID header the push services can verify", async () => {
     process.env.VAPID_PRIVATE_KEY = randomBytes(32).toString("base64url");
     const { vapid, vapidHeader } = await import("@/lib/server/push");

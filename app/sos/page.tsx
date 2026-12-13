@@ -168,7 +168,7 @@ export default function SosPage() {
   const pendingRef = useRef<{ condition?: string; severity?: Severity } | null>(null);
   const raisedRef = useRef(false);
 
-  const tell = useCallback((patch: { condition?: string; severity?: Severity }) => {
+  const tell = useCallback((patch: { condition?: string; severity?: Severity; who?: Who }) => {
     const id = incidentRef.current;
     if (!id) {
       pendingRef.current = { ...pendingRef.current, ...patch };
@@ -214,6 +214,7 @@ export default function SosPage() {
   const choose = useCallback((w: Who) => {
     setWho(w);
     tell({
+      who: w,
       condition:
         (prefs.demoMode ? "[DEMO] " : "") +
         (w === "me" ? "The person who pressed SOS needs help themselves." : "A bystander pressed SOS for someone who is hurt and is filming the scene."),

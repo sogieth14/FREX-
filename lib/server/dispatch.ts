@@ -343,11 +343,18 @@ export async function respond(
 }
 
 /** New information from the scene (who needs help, the AI reading of the video), shown to responders. */
-export async function updateIncident(store: Store, incidentId: string, patch: { condition?: string; severity?: Incident["severity"] }, now = Date.now()) {
+export async function updateIncident(
+  store: Store,
+  incidentId: string,
+  patch: { condition?: string; severity?: Incident["severity"]; who?: Incident["who"]; place?: string },
+  now = Date.now(),
+) {
   const incident = await store.getIncident(incidentId);
   if (!incident) return null;
   if (incident.status === "resolved" || incident.status === "cancelled") return incident;
   if (patch.severity) incident.severity = patch.severity;
+  if (patch.who) incident.who = patch.who;
+  if (patch.place) incident.place = patch.place;
   if (patch.condition) {
     incident.condition = patch.condition;
     log(incident, `Update from the scene: ${patch.condition}`, now);

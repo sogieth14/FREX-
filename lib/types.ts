@@ -66,6 +66,10 @@ export interface Incident {
   radiusIndex: number;
   radiusM: number;
   simulate: boolean;
+  /** Who needs help: the person who pressed SOS, or someone they are with. */
+  who?: "me" | "other";
+  /** Area name for the scene (e.g. "Sabo, Yaba"), looked up once for responder alerts. */
+  place?: string;
   acceptedBy: string[];
   log: { at: number; text: string }[];
 }

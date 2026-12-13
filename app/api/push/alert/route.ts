@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { alertOpen } from "@/lib/server/dispatch";
+import { alertOpen, updateIncident } from "@/lib/server/dispatch";
+import { alertMessage, lookUpPlace } from "@/lib/server/alert-text";
 import { store } from "@/lib/server/runtime";
 import { json } from "@/lib/server/services";
-import { formatDistance } from "@/lib/geo";
+
+const places = new Map<string, string>();
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,19 +29,22 @@ export async function POST(request: Request) {
   if (!responderId) return json(fallback);
 
   const now = Date.now();
+  const responder = await s.getResponder(responderId);
   for (const alert of await s.listAlertsForResponder(responderId)) {
     const incident = await s.getIncident(alert.incidentId);
     if (!alertOpen(alert, incident, now) || !incident) continue;
-    const minutes = Math.max(1, Math.round((now - incident.createdAt) / 60_000));
-    return json({
-      title: `EMERGENCY ${formatDistance(alert.distanceM)} FROM YOU`,
-      body: `${incident.condition}. Nobody is on the way yet (${minutes} min). Tap to accept or decline.`,
-      url: "/responder",
-      tag: `frex-${incident.id}`,
-    });
+    if (!incident.place) {
+      // Looked up once per emergency, then kept on the incident.
+      const place = places.get(incident.id) ?? (await lookUpPlace(incident.lat, incident.lng));
+      if (place) {
+        places.set(incident.id, place);
+        incident.place = place;
+        await updateIncident(s, incident.id, { place }).catch(() => undefined);
+      }
+    }
+    return json({ ...alertMessage(incident, alert, responder, now), url: "/responder", tag: `frex-${incident.id}` });
   }
 
-  const responder = await s.getResponder(responderId);
   if (responder?.pushTestAt && now - responder.pushTestAt < 2 * 60_000) {
     return json({
       title: "FREX test alert",
