@@ -237,6 +237,36 @@ async function fill(store: Store, incident: Incident, alerts: Alert[], now: numb
   }
 }
 
+/**
+ * DEMO setting: an SOS raised while nobody real was on call plays out with demo
+ * responders. As soon as a real phone comes on call (in the first 15 minutes),
+ * the demo responders stand down, even one that "accepted", and every real
+ * phone on call is alerted instead. Otherwise a judge who goes on call a moment
+ * after the SOS would never be alerted.
+ */
+async function switchToReal(store: Store, incident: Incident, alerts: Alert[], now: number) {
+  if (!incident.demoBroadcast || !incident.simulate) return;
+  if (now - incident.createdAt >= PUSH_WINDOW_MS) return;
+  if (!["searching", "exhausted", "accepted"].includes(incident.status)) return;
+  const real = await store.listOnCall(incident.reporterResponderId ? [incident.reporterResponderId] : []);
+  if (!real.length) return;
+  incident.simulate = false;
+  for (const alert of alerts) {
+    if (alert.simulated && alert.status !== "stood_down") {
+      alert.status = "stood_down";
+      alert.respondedAt = now;
+      await store.saveAlert(alert);
+    }
+  }
+  // While simulating, only demo responders can have accepted.
+  incident.acceptedBy = [];
+  incident.status = "searching";
+  for (const responder of await store.listResponders()) {
+    if (responder.simulated && responder.simIncidentId === incident.id) await store.removeResponder(responder.id);
+  }
+  log(incident, "A real FREX responder came on call, so the demo responders stood down. DEMO setting: alerting every phone on call.", now);
+}
+
 /** Moves an incident forward to `now`: simulated answers, timeouts, refills, movement. */
 export async function advance(store: Store, incidentId: string, now = Date.now()) {
   const incident = await store.getIncident(incidentId);
@@ -246,6 +276,8 @@ export async function advance(store: Store, incidentId: string, now = Date.now()
   const before = JSON.stringify([incident.status, incident.radiusIndex, incident.log.length]);
   const startedAt = incident.updatedAt;
   const logStart = incident.log.length;
+
+  await switchToReal(store, incident, alerts, now);
 
   // Simulated answers and timeouts.
   for (const alert of alerts) {

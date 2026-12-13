@@ -170,3 +170,27 @@ describe("the reporter's own phone", () => {
     expect((await store.listAlerts(incident.id)).map((a) => a.responderId)).toEqual(["judge"]);
   });
 });
+
+describe("DEMO setting: a judge who goes on call after the SOS", () => {
+  it("replaces the demo responders, even after one accepted, and gets the alert", async () => {
+    const store = new MemoryStore();
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: true, broadcast: true }, T0);
+    expect(incident.simulate).toBe(true);
+    // The scripted demo volunteer accepts within seconds.
+    for (let t = T0 + 2_500; t <= T0 + 40_000; t += 2_500) await advance(store, incident.id, t);
+    expect((await store.getIncident(incident.id))?.status).toBe("accepted");
+    // A judge goes on call with no location, then the SOS screen ticks.
+    const t2 = T0 + 60_000;
+    await store.saveResponder({ ...realResponder("judge", 0, 0, t2), noLocation: true });
+    const after = await advance(store, incident.id, t2);
+    expect(after?.simulate).toBe(false);
+    expect(after?.status).toBe("searching");
+    const alerts = await store.listAlerts(incident.id);
+    expect(alerts.find((a) => a.responderId === "judge")?.status).toBe("pending");
+    expect(alerts.filter((a) => a.simulated).every((a) => a.status === "stood_down")).toBe(true);
+    expect((await store.listResponders()).some((r) => r.simulated)).toBe(false);
+    // The judge can accept.
+    expect(await respond(store, incident.id, "judge", "accept", t2 + 5_000)).toBeNull();
+    expect((await store.getIncident(incident.id))?.status).toBe("accepted");
+  });
+});
