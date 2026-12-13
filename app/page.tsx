@@ -25,7 +25,7 @@ export default function Home() {
       <section className="hero hero-only">
         <div className="hero-copy enter">
           <h1 className="display">
-            Need help? Let me <em className="mark">guide you through</em> it.
+            Is there an emergency? Let me <em className="mark">guide you through</em> it.
           </h1>
           <p className="lead">
             A collapse, an accident or danger nearby. No training needed: FREX guides you step by step, gets 767 called and alerts trained
