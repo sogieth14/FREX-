@@ -151,17 +151,19 @@ self.addEventListener("fetch", (event) => {
   // Live services stay live.
   if (url.pathname.startsWith("/api/")) return;
 
-  // Pages and in-app navigation data: network first, saved copy offline.
-  const isPage = request.mode === "navigate" || request.headers.get("RSC") === "1" || PAGES.includes(url.pathname);
-  if (!isPage) return;
+  // In-app tab switches (Next.js RSC data and prefetches) go straight to the network, untouched.
+  // Re-sending them through the worker made iPhones show the wrong page and jump back.
+  if (request.headers.get("RSC") === "1" || request.headers.get("Next-Router-Prefetch") || url.searchParams.has("_rsc")) return;
+
+  // Full page loads: network first, the saved copy of that same page when offline.
+  if (request.mode !== "navigate") return;
   event.respondWith((async () => {
     try {
       const res = await fetch(request);
-      if (res.ok && request.mode === "navigate") (await caches.open(SHELL)).put(url.pathname, res.clone());
+      if (res.ok && !res.redirected) (await caches.open(SHELL)).put(url.pathname, res.clone());
       return res;
     } catch (e) {
-      if (request.headers.get("RSC") === "1") return Response.error();
-      return (await fromCache(request)) || (await caches.match("/")) || new Response("Offline", { status: 503 });
+      return (await fromCache(request)) || new Response("You are offline and this page is not saved yet. Open FREX home and press SOS.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
   })());
 });

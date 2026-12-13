@@ -42,7 +42,9 @@ type Perm = "granted" | "denied" | "prompt" | "prompt-with-rationale" | "unknown
 
 const STORY = ["welcome", "press", "who", "steps", "offline", "quiz"] as const;
 const SETUP = ["you", "contacts", "mode", "perms", "install", "done"] as const;
-const SCREENS: readonly string[] = [...STORY, ...SETUP];
+/** Demo build: onboarding is just two actions (your name, then permissions). The other screens stay in the code for later. */
+const FLOW = ["you", "perms"] as const;
+const SCREENS: readonly string[] = FLOW;
 type Screen = (typeof STORY)[number] | (typeof SETUP)[number];
 
 /* ------------------------------------------------------------------ demos */
@@ -304,7 +306,7 @@ export default function SetupPage() {
   const router = useRouter();
   const { prefs, update, ready } = usePrefs();
   const { installed, canPrompt, install } = useInstall();
-  const [screen, setScreen] = useState<Screen>("welcome");
+  const [screen, setScreen] = useState<Screen>("you");
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [quizDone, setQuizDone] = useState(false);
   const [name, setName] = useState("");
@@ -390,7 +392,7 @@ export default function SetupPage() {
 
   const story = (STORY as readonly string[]).includes(screen);
   const storyIndex = (STORY as readonly string[]).indexOf(screen);
-  const setupIndex = (SETUP as readonly string[]).indexOf(screen);
+  const setupIndex = (FLOW as readonly string[]).indexOf(screen);
   const segIndex = story ? storyIndex : setupIndex;
 
   const nextBlocked = (screen === "you" && !name.trim()) || (screen === "contacts" && missing > 0) || (screen === "quiz" && !quizDone);
@@ -402,6 +404,7 @@ export default function SetupPage() {
     }
     if (screen === "contacts" && missing > 0) return setError(`Add ${missing} more emergency contact${missing === 1 ? "" : "s"}. FREX needs ${REQUIRED_CONTACTS}.`);
     if (screen === "quiz" && !quizDone) return setError("Answer the 4 questions first, or tap Skip at the top.");
+    if (screen === FLOW[FLOW.length - 1]) return finish();
     next();
   };
 
@@ -421,8 +424,8 @@ export default function SetupPage() {
         ) : (
           <img src="/logo.svg" alt="FREX" width={28} height={28} />
         )}
-        <div className="ob-segs" role="progressbar" aria-valuemin={1} aria-valuemax={story ? STORY.length : SETUP.length} aria-valuenow={segIndex + 1} aria-label={story ? "How FREX works" : "Set up"}>
-          {(story ? STORY : SETUP).map((s, n) => (
+        <div className="ob-segs" role="progressbar" aria-valuemin={1} aria-valuemax={story ? STORY.length : FLOW.length} aria-valuenow={segIndex + 1} aria-label={story ? "How FREX works" : "Set up"}>
+          {(story ? STORY : FLOW).map((s, n) => (
             <i key={s} className={n < segIndex ? "on" : n === segIndex ? "cur" : ""} />
           ))}
         </div>
@@ -767,7 +770,9 @@ export default function SetupPage() {
                     ? `Add ${missing} more to continue`
                     : screen === "install" && !native && !installed
                       ? "Later, continue"
-                      : "Next"}
+                      : screen === FLOW[FLOW.length - 1]
+                        ? "Go to FREX"
+                        : "Next"}
             </span>
             <span className="btn-ico" aria-hidden>
               <ArrowRight />
