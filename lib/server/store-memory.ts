@@ -74,13 +74,21 @@ export class MemoryStore implements Store {
       for (const id of this.cells.get(key) ?? []) {
         if (exclude.has(id)) continue;
         const responder = this.responders.get(id);
-        if (!responder || !onCallNow(responder, now)) continue;
+        if (!responder || responder.noLocation || !onCallNow(responder, now)) continue;
         if (responder.simulated && responder.simIncidentId !== simIncidentId) continue;
         const distanceM = distanceMeters(point, responder);
         if (distanceM <= radiusM) hits.push({ responder: structuredClone(responder), distanceM });
       }
     }
     return hits.sort((a, b) => a.distanceM - b.distanceM).slice(0, limit);
+  }
+
+  async listOnCall(excludeIds: string[]) {
+    const exclude = new Set(excludeIds);
+    const now = Date.now();
+    return [...this.responders.values()]
+      .filter((r) => !r.simulated && !exclude.has(r.id) && onCallNow(r, now))
+      .map((r) => structuredClone(r));
   }
 
   pushes = new Map<string, { responderId: string; sub: PushSub }>();

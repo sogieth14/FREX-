@@ -90,6 +90,10 @@ export interface CreateIncidentInput {
   condition?: string;
   transcript?: string;
   simulate?: boolean;
+  /** DEMO setting: alert every phone on call, at any distance or with no location. */
+  broadcast?: boolean;
+  /** The reporter's own responder id (their phone may be on call too). */
+  reporterResponderId?: string;
 }
 
 export async function createIncident(store: Store, input: CreateIncidentInput, now = Date.now()) {
@@ -110,13 +114,17 @@ export async function createIncident(store: Store, input: CreateIncidentInput, n
     simulate: input.simulate !== false,
     acceptedBy: [],
     log: [],
+    ...(input.broadcast ? { demoBroadcast: true } : {}),
+    ...(input.reporterResponderId ? { reporterResponderId: input.reporterResponderId.slice(0, 80) } : {}),
   };
-  log(incident, "Emergency raised. Searching within 500 m.", now);
+  log(incident, input.broadcast ? "Emergency raised. DEMO setting: alerting every phone on call." : "Emergency raised. Searching within 500 m.", now);
 
   // Real responders come first: if anyone real is on call within 10 km, no
   // pretend volunteers are added (they would answer first and stand them down).
   if (incident.simulate) {
-    const real = await store.nearby(incident, RADIUS_LADDER_M[RADIUS_LADDER_M.length - 1], [], 1);
+    const real = incident.demoBroadcast
+      ? await store.listOnCall(incident.reporterResponderId ? [incident.reporterResponderId] : [])
+      : await store.nearby(incident, RADIUS_LADDER_M[RADIUS_LADDER_M.length - 1], incident.reporterResponderId ? [incident.reporterResponderId] : [], 1);
     if (real.length) {
       incident.simulate = false;
       log(incident, "Real FREX responders are on call nearby, so no demo responders were added.", now);
@@ -154,7 +162,36 @@ export async function createIncident(store: Store, input: CreateIncidentInput, n
 async function fill(store: Store, incident: Incident, alerts: Alert[], now: number) {
   if (incident.status !== "searching") return;
   const alertedIds = alerts.map((a) => a.responderId);
+  if (incident.reporterResponderId) alertedIds.push(incident.reporterResponderId);
   let need = WAVE_SIZE - alerts.filter((a) => a.status === "pending").length;
+
+  if (incident.demoBroadcast && !incident.simulate) need = 0;
+  if (incident.demoBroadcast && !incident.simulate && now - incident.createdAt < PUSH_WINDOW_MS) {
+    // DEMO: everyone on call, near or far, with or without a location. Phones that
+    // come on call later are added on the next tick, for the first 15 minutes.
+    for (const responder of await store.listOnCall(alertedIds)) {
+      const unknown = Boolean(responder.noLocation);
+      const distanceM = unknown ? 0 : Math.round(distanceMeters(responder, incident));
+      const alert: Alert = {
+        id: `${incident.id}-${responder.id}`,
+        incidentId: incident.id,
+        responderId: responder.id,
+        responderName: responder.name,
+        responderRole: responder.role,
+        distanceM,
+        radiusM: incident.radiusM,
+        status: "pending",
+        sentAt: now,
+        simulated: false,
+        demoBroadcast: true,
+        ...(unknown ? { distanceUnknown: true } : {}),
+      };
+      alerts.push(alert);
+      alertedIds.push(alert.responderId);
+      await store.saveAlert(alert);
+      log(incident, `DEMO: alerted ${alert.responderName} (${unknown ? "location not shared yet" : `${formatDistance(distanceM)} away`}).`, now);
+    }
+  }
 
   while (need > 0) {
     const radius = RADIUS_LADDER_M[incident.radiusIndex];
@@ -196,7 +233,7 @@ async function fill(store: Store, incident: Incident, alerts: Alert[], now: numb
   const pending = alerts.filter((a) => a.status === "pending").length;
   if (pending === 0 && incident.acceptedBy.length === 0) {
     incident.status = "exhausted";
-    log(incident, "No responder available within 10 km. Call 767 or 112 now.", now);
+    log(incident, incident.demoBroadcast && !incident.simulate ? "No responder on call has answered yet. Call 767 or 112 now." : "No responder available within 10 km. Call 767 or 112 now.", now);
   }
 }
 
@@ -215,7 +252,8 @@ export async function advance(store: Store, incidentId: string, now = Date.now()
     if (alert.status !== "pending") continue;
     if (alert.simDecideAt && alert.simDecision && alert.simDecision !== "ignore" && now >= alert.simDecideAt) {
       await applyResponse(store, incident, alerts, alert, alert.simDecision, alert.simDecideAt);
-    } else if (now - alert.sentAt >= ALERT_TIMEOUT_MS) {
+    } else if (!alert.demoBroadcast && now - alert.sentAt >= ALERT_TIMEOUT_MS) {
+      // (DEMO alerts go to everyone at once, so there is no next-nearest to pass to: they keep ringing.)
       alert.status = "expired";
       alert.respondedAt = now;
       await store.saveAlert(alert);

@@ -12,6 +12,8 @@ export const PUSH_WINDOW_MS = 15 * 60_000;
  */
 export function alertOpen(alert: Alert, incident: Pick<Incident, "status"> | null | undefined, now = Date.now()) {
   if (!incident || (incident.status !== "searching" && incident.status !== "exhausted")) return false;
+  // An SOS nobody ended stops ringing after the window.
+  if (now - alert.sentAt >= PUSH_WINDOW_MS) return false;
   if (alert.status === "pending") return true;
   return alert.status === "expired" && now - alert.sentAt < PUSH_WINDOW_MS;
 }

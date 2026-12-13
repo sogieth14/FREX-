@@ -133,3 +133,40 @@ describe("dispatch (GoodSAM rules)", () => {
     expect((await store.listAlerts(incident.id)).length).toBe(0);
   });
 });
+
+describe("DEMO setting: alert every phone on call", () => {
+  it("alerts far-away and no-location responders, and keeps them ringing past 30 s", async () => {
+    const store = new MemoryStore();
+    await store.saveResponder(realResponder("far", 20_000, 0));
+    await store.saveResponder({ ...realResponder("nowhere", 0), noLocation: true });
+    await store.saveResponder({ ...realResponder("off", 100), available: false });
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: true, broadcast: true }, T0);
+    expect(incident.simulate).toBe(false);
+    expect(incident.demoBroadcast).toBe(true);
+    const alerts = await store.listAlerts(incident.id);
+    expect(alerts.map((a) => a.responderId).sort()).toEqual(["far", "nowhere"]);
+    expect(alerts.find((a) => a.responderId === "nowhere")?.distanceUnknown).toBe(true);
+    // Keep both on call (fresh check-ins), then move past the normal 30 s timeout.
+    const later = T0 + ALERT_TIMEOUT_MS + 5_000;
+    for (const r of await store.listResponders()) await store.saveResponder({ ...r, lastSeen: later });
+    await advance(store, incident.id, later);
+    expect((await store.listAlerts(incident.id)).every((a) => a.status === "pending")).toBe(true);
+  });
+
+  it("without the setting, no-location responders are never alerted", async () => {
+    const store = new MemoryStore();
+    await store.saveResponder({ ...realResponder("nowhere", 0), noLocation: true });
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: false }, T0);
+    expect(await store.listAlerts(incident.id)).toEqual([]);
+  });
+});
+
+describe("the reporter's own phone", () => {
+  it("is not alerted for its own SOS, even with the DEMO setting", async () => {
+    const store = new MemoryStore();
+    await store.saveResponder(realResponder("me", 0));
+    await store.saveResponder(realResponder("judge", 50_000));
+    const incident = await createIncident(store, { ...LAGOS_DEFAULT, simulate: true, broadcast: true, reporterResponderId: "me" }, T0);
+    expect((await store.listAlerts(incident.id)).map((a) => a.responderId)).toEqual(["judge"]);
+  });
+});

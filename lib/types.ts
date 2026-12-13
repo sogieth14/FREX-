@@ -40,6 +40,8 @@ export interface Responder {
   push?: boolean;
   /** When this responder last asked for a test alert. */
   pushTestAt?: number;
+  /** The phone has not shared a location yet: lat/lng are a placeholder, never used for distance. */
+  noLocation?: boolean;
 }
 
 /** A browser push subscription (PushSubscription.toJSON()). */
@@ -72,6 +74,10 @@ export interface Incident {
   place?: string;
   acceptedBy: string[];
   log: { at: number; text: string }[];
+  /** DEMO: every phone on call was alerted, whatever its distance or location. */
+  demoBroadcast?: boolean;
+  /** The reporter's own responder id, if their phone is on call: it is never alerted for its own SOS. */
+  reporterResponderId?: string;
 }
 
 export type AlertStatus = "pending" | "accepted" | "declined" | "expired" | "stood_down";
@@ -94,6 +100,10 @@ export interface Alert {
   lastPushAt?: number;
   pushes?: number;
   pushResult?: string;
+  /** The responder had not shared a location, so the distance is not known. */
+  distanceUnknown?: boolean;
+  /** Sent by the demo "alert every phone on call" setting. */
+  demoBroadcast?: boolean;
 }
 
 export interface IncidentView {
@@ -113,4 +123,6 @@ export interface PublicConfig {
   model: string;
   alertTimeoutMs: number;
   hostedWithoutDatabase: boolean;
+  /** DEMO setting: an SOS alerts every phone on call, at any distance or with no location. */
+  demoAlertAll: boolean;
 }

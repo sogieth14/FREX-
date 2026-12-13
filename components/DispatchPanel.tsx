@@ -39,7 +39,7 @@ export function DispatchPanel({
   const accepted = view?.alerts.find((a) => a.status === "accepted");
   const acceptedResponder = accepted && view?.responders.find((r) => r.id === accepted.responderId);
   const remaining = useMemo(() => {
-    if (!view || !acceptedResponder) return null;
+    if (!view || !acceptedResponder || acceptedResponder.noLocation) return null;
     const d = Math.hypot(
       (acceptedResponder.lat - view.incident.lat) * 111_320,
       (acceptedResponder.lng - view.incident.lng) * 111_320 * Math.cos((view.incident.lat * Math.PI) / 180),
@@ -51,7 +51,7 @@ export function DispatchPanel({
     if (accepted && !announced.current) {
       announced.current = true;
       haptic("arrived");
-      onAccepted?.(accepted.responderName, etaMinutes(accepted.distanceM));
+      onAccepted?.(accepted.responderName, accepted.distanceUnknown ? NaN : etaMinutes(accepted.distanceM));
     }
   }, [accepted, onAccepted]);
 
@@ -66,7 +66,8 @@ export function DispatchPanel({
   const { incident, alerts, responders } = view;
   const markers: MapMarker[] = [
     { id: "scene", lat: incident.lat, lng: incident.lng, kind: "incident", label: "Emergency" },
-    ...responders.map((r) => {
+    // A phone that has not shared its location has no place on the map.
+    ...responders.filter((r) => !r.noLocation).map((r) => {
       const alert = alerts.find((a) => a.responderId === r.id);
       const kind: MapMarker["kind"] =
         alert?.status === "accepted" ? "accepted" : alert?.status === "pending" ? "pending" : alert ? "declined" : "idle";
@@ -81,7 +82,9 @@ export function DispatchPanel({
         ? "No FREX responder nearby yet"
         : incident.status === "resolved" || incident.status === "cancelled"
           ? "Alert closed"
-          : `Alerting the nearest responders within ${formatDistance(incident.radiusM)}`;
+          : incident.demoBroadcast && !incident.simulate
+            ? "DEMO: alerting every FREX phone on call"
+            : `Alerting the nearest responders within ${formatDistance(incident.radiusM)}`;
 
   return (
     <section className={`panel dispatch status-${incident.status}`} aria-label="FREX responder alert">
@@ -92,7 +95,9 @@ export function DispatchPanel({
           <small>
             {incident.status === "accepted" && remaining !== null
               ? `${formatDistance(remaining)} away, about ${etaMinutes(remaining)} min`
-              : `Radius ${formatDistance(incident.radiusM)}, ${alerts.filter((a) => a.status === "pending").length} waiting`}
+              : incident.demoBroadcast && !incident.simulate
+                ? `Demo setting, any distance. ${alerts.length} alerted, ${alerts.filter((a) => a.status === "pending").length} waiting`
+                : `Radius ${formatDistance(incident.radiusM)}, ${alerts.filter((a) => a.status === "pending").length} waiting`}
             {incident.simulate ? ", demo responders" : ""}
           </small>
         </span>
@@ -127,7 +132,7 @@ export function DispatchPanel({
                   {a.responderName}
                   <small>{a.responderRole}</small>
                 </span>
-                <span className="alert-dist">{formatDistance(a.distanceM)}</span>
+                <span className="alert-dist">{a.distanceUnknown ? "no location" : formatDistance(a.distanceM)}</span>
                 <span className="alert-status">{STATUS_LABEL[a.status]}</span>
               </li>
             ))}

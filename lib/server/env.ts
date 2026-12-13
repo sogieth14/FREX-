@@ -40,6 +40,12 @@ export const env = {
   geoapifyKey: () => read("GEOAPIFY_API_KEY"),
   /** Optional: signing key for lock-screen alerts. Without it one is derived from the Supabase service key. */
   vapidPrivateKey: () => read("VAPID_PRIVATE_KEY"),
+  /**
+   * DEMO setting, on by default for judging day: an SOS alerts every phone that is
+   * on call, even far away or with no location yet. Set DEMO_ALERT_ALL=off to go
+   * back to the real rule (the 3 nearest within 10 km).
+   */
+  demoAlertAll: () => !["0", "off", "false", "no"].includes(read("DEMO_ALERT_ALL").toLowerCase()),
 };
 
 export function integrations() {

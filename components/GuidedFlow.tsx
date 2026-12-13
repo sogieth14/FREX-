@@ -170,6 +170,7 @@ export function GuidedFlow({
         severity: "Critical",
         condition: "Adult collapsed and not responding. Bystander being guided through CPR by FREX.",
         simulate: prefs.simulateResponders,
+        reporterResponderId: prefs.responder.id || undefined,
       });
       setIncident(created);
       note("Nearby FREX responders alerted");
@@ -264,7 +265,7 @@ export function GuidedFlow({
   const progress = Math.max(0, MAIN_PATH.indexOf(stepId));
   const onAccepted = useCallback(
     (name: string, eta: number) => {
-      note(`${name} (FREX responder) accepted, about ${eta} min away`);
+      note(Number.isFinite(eta) ? `${name} (FREX responder) accepted, about ${eta} min away` : `${name} (FREX responder) accepted and is on the way`);
       // Fixed wording so it can be a human recording; the name and ETA are on screen.
       void say(LINES.volunteerComing);
     },

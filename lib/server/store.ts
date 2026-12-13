@@ -30,6 +30,8 @@ export interface Store {
     limit: number,
     simIncidentId?: string,
   ): Promise<NearbyHit[]>;
+  /** DEMO: every real responder on call now, wherever they are, skipping `excludeIds`. */
+  listOnCall(excludeIds: string[]): Promise<Responder[]>;
   /** Lock-screen alert subscriptions (never readable by browsers). */
   savePush(responderId: string, sub: PushSub): Promise<void>;
   listPush(responderId: string): Promise<PushSub[]>;

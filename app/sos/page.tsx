@@ -196,6 +196,7 @@ export default function SosPage() {
           severity: "Critical",
           condition: `${prefs.demoMode ? "[DEMO] " : ""}SOS pressed in FREX. Details follow from the scene.`,
           simulate: prefs.simulateResponders,
+          reporterResponderId: prefs.responder.id || undefined,
         });
         incidentRef.current = incident.id;
         setIncidentId(incident.id);
@@ -496,7 +497,7 @@ export default function SosPage() {
 
   // Nearby FREX responders, alerted at the same moment.
   const helpChip = coming.length
-    ? { text: `${coming[0].name.split(" ")[0]} is coming, ${coming[0].etaMin} min`, tone: "ok" as const }
+    ? { text: coming[0].distanceUnknown ? `${coming[0].name.split(" ")[0]} is coming` : `${coming[0].name.split(" ")[0]} is coming, ${coming[0].etaMin} min`, tone: "ok" as const }
     : alertNote && !incidentId
       ? { text: "Responders not alerted", tone: "warn" as const }
       : view?.incident.status === "exhausted"

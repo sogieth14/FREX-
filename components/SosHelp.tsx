@@ -33,7 +33,7 @@ export function SosHelp({
         { id: "scene", lat: incident.lat, lng: incident.lng, kind: "incident", label: "You are here" },
         ...view.responders.flatMap((r) => {
           const alert = view.alerts.find((a) => a.responderId === r.id);
-          if (!alert) return [];
+          if (!alert || r.noLocation) return [];
           const kind: MapMarker["kind"] = alert.status === "accepted" ? "accepted" : alert.status === "pending" ? "pending" : "declined";
           return [{ id: r.id, lat: r.lat, lng: r.lng, kind, label: `${r.name}, ${STATUS_LABEL[alert.status]}` }];
         }),
@@ -75,7 +75,7 @@ export function SosHelp({
         <section aria-labelledby="sm-people-h" className="sm-block">
           <h2 id="sm-people-h" className="sm-h2">
             Nearby responders
-            <small>{incident.simulate ? "Demo responders" : `Within ${formatDistance(incident.radiusM)}`}</small>
+            <small>{incident.simulate ? "Demo responders" : incident.demoBroadcast ? "DEMO: every phone on call, any distance" : `Within ${formatDistance(incident.radiusM)}`}</small>
           </h2>
           {alertNote && <p className="sm-empty">{alertNote}</p>}
           {incident.status === "exhausted" && !coming.length && (
@@ -100,8 +100,8 @@ export function SosHelp({
                   <small>{r.role}</small>
                 </span>
                 <span className="sm-far">
-                  <strong>{formatDistance(r.distanceM)}</strong>
-                  <small>{r.status === "accepted" ? `about ${r.etaMin} min` : STATUS_LABEL[r.status]}</small>
+                  <strong>{r.distanceUnknown ? "No location" : formatDistance(r.distanceM)}</strong>
+                  <small>{r.status === "accepted" && !r.distanceUnknown ? `about ${r.etaMin} min` : STATUS_LABEL[r.status]}</small>
                 </span>
                 {r.status === "accepted" && r.phone && (
                   <a className="sm-call-person" href={`tel:${r.phone}`} aria-label={`Call ${r.name}`}>

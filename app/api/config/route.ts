@@ -16,6 +16,7 @@ export function GET() {
     model: aiModelName(),
     alertTimeoutMs: ALERT_TIMEOUT_MS,
     hostedWithoutDatabase: isServerless() && !live.supabase,
+    demoAlertAll: env.demoAlertAll(),
   };
   return json(body);
 }

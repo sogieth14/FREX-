@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { distanceMeters, etaMinutes } from "@/lib/geo";
-import { postJson, useLive } from "@/lib/client/live";
+import { fetchWithTimeout, postJson, useLive } from "@/lib/client/live";
 import type { Alert, IncidentView, PublicResponder } from "@/lib/types";
 
 /**
@@ -16,10 +16,12 @@ export function useIncidentView(incidentId: string | null) {
   const refresh = useCallback(async () => {
     if (!incidentId) return;
     try {
-      const response = await fetch(`/api/incidents/${incidentId}`, { cache: "no-store" });
-      if (response.ok) setView((await response.json()) as IncidentView);
+      const response = await fetchWithTimeout(`/api/incidents/${incidentId}`, { cache: "no-store" }, 10_000);
+      if (!response.ok) return false;
+      setView((await response.json()) as IncidentView);
+      return true;
     } catch {
-      /* the next event retries */
+      return false; // the next poll retries
     }
   }, [incidentId]);
 
@@ -47,6 +49,8 @@ export interface HelperRow {
   etaMin: number;
   phone?: string;
   simulated?: boolean;
+  /** The responder has not shared a location (DEMO setting alerted them anyway). */
+  distanceUnknown?: boolean;
 }
 
 const ORDER: Record<Alert["status"], number> = { accepted: 0, pending: 1, declined: 2, expired: 3, stood_down: 4 };
@@ -58,7 +62,8 @@ export function helperRows(view: IncidentView | null): HelperRow[] {
   return view.alerts
     .map((a) => {
       const r = byId.get(a.responderId);
-      const distanceM = r ? distanceMeters(r, view.incident) : a.distanceM;
+      const distanceUnknown = Boolean(a.distanceUnknown || r?.noLocation);
+      const distanceM = distanceUnknown ? Number.MAX_SAFE_INTEGER : r ? distanceMeters(r, view.incident) : a.distanceM;
       return {
         id: a.id,
         name: a.responderName,
@@ -68,6 +73,7 @@ export function helperRows(view: IncidentView | null): HelperRow[] {
         etaMin: etaMinutes(distanceM),
         phone: a.status === "accepted" ? r?.phone : undefined,
         simulated: r?.simulated ?? a.simulated,
+        ...(distanceUnknown ? { distanceUnknown } : {}),
       };
     })
     .sort((x, y) => ORDER[x.status] - ORDER[y.status] || x.distanceM - y.distanceM);

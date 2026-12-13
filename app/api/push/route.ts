@@ -30,7 +30,7 @@ const Body = z.object({
  * off:       stop lock-screen alerts for this responder.
  */
 export async function POST(request: Request) {
-  const limit = rateLimit(request, "push", 20);
+  const limit = rateLimit(request, "push", 120);
   if (!limit.ok) return tooMany(limit.retryAfter);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "Bad request" }, 400);

@@ -112,8 +112,17 @@ export class SupabaseStore implements Store {
     const now = Date.now();
     return (rows ?? [])
       .map<NearbyHit>((row) => ({ responder: { ...row.data, lat: row.lat, lng: row.lng }, distanceM: row.distance_m }))
-      .filter((hit) => onCallNow(hit.responder, now))
+      .filter((hit) => !hit.responder.noLocation && onCallNow(hit.responder, now))
       .slice(0, limit);
+  }
+  async listOnCall(excludeIds: string[]) {
+    const since = new Date(Date.now() - PUSH_STALE_MS).toISOString();
+    const rows = this.check(
+      await this.db.from("frex_responders").select("data").eq("available", true).eq("simulated", false).gt("last_seen", since).limit(500),
+    );
+    const exclude = new Set(excludeIds);
+    const now = Date.now();
+    return (rows ?? []).map((row) => row.data as Responder).filter((r) => !exclude.has(r.id) && onCallNow(r, now));
   }
 
   // Lock-screen alert subscriptions live in frex_push, which browsers cannot read.

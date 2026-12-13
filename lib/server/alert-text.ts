@@ -27,7 +27,7 @@ function whatHappened(condition: string) {
 }
 
 export function alertMessage(incident: Incident, alert: Alert, responder: Responder | null, now = Date.now()) {
-  const demo = /^\[DEMO\]/i.test(incident.condition);
+  const demo = /^\[DEMO\]/i.test(incident.condition) || Boolean(alert.demoBroadcast);
   const name = incident.reporterName && incident.reporterName !== "A bystander" ? incident.reporterName : "";
   const who =
     incident.who === "me"
@@ -35,12 +35,15 @@ export function alertMessage(incident: Incident, alert: Alert, responder: Respon
       : incident.who === "other"
         ? `${name || "Someone"} is with a person who needs help.`
         : `${name || "Someone near you"} pressed SOS.`;
-  const meters = responder ? distanceMeters(responder, incident) : alert.distanceM;
+  const unknown = Boolean(alert.distanceUnknown || responder?.noLocation);
+  const meters = responder && !unknown ? distanceMeters(responder, incident) : alert.distanceM;
   const way = responder && meters > 40 ? ` ${direction(responder, incident)} of you` : " from you";
-  const where = `${formatDistance(meters)}${way}${incident.place ? `, near ${incident.place}` : ""}, about ${etaMinutes(meters)} min away.`;
+  const where = unknown
+    ? `DEMO alert: FREX does not know where you are, so check the map in FREX${incident.place ? `. The scene is near ${incident.place}` : ""}.`
+    : `${formatDistance(meters)}${way}${incident.place ? `, near ${incident.place}` : ""}, about ${etaMinutes(meters)} min away.`;
   const waiting = Math.max(0, Math.round((now - incident.createdAt) / 60_000));
   return {
-    title: `${demo ? "DEMO · " : ""}EMERGENCY · ${formatDistance(meters)} from you`,
+    title: unknown ? "DEMO · EMERGENCY · FREX SOS" : `${demo ? "DEMO · " : ""}EMERGENCY · ${formatDistance(meters)} from you`,
     body: [who, whatHappened(incident.condition), where, `Nobody is on the way yet${waiting ? ` (${waiting} min)` : ""}. Tap to accept or decline.`]
       .filter(Boolean)
       .join(" "),

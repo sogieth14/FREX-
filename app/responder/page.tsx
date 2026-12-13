@@ -5,7 +5,7 @@ import { BellOff, BellRing, Check, MapPinCheck, Navigation, Radio, TriangleAlert
 import { LiveMap } from "@/components/LiveMap";
 import { Page } from "@/components/Nav";
 import { LAGOS_DEFAULT, distanceMeters, etaMinutes, formatDistance, offsetPoint } from "@/lib/geo";
-import { postJson, useConfig, useLive } from "@/lib/client/live";
+import { fetchWithTimeout, postJson, useConfig, useLive } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { speak, unlockAudio, useListener } from "@/lib/client/voice";
 import { haptic, vibratePattern } from "@/lib/client/haptics";
@@ -75,6 +75,7 @@ export default function ResponderPage() {
   const [position, setPosition] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState("");
+  const [locNote, setLocNote] = useState("");
   const [busy, setBusy] = useState(false);
   const seen = useRef(new Set<string>());
   const me = prefs.responder;
@@ -99,15 +100,33 @@ export default function ResponderPage() {
       return;
     }
     if (!navigator.geolocation) {
-      setError("This browser has no location. Use the demo location.");
+      setLocNote("This browser does not share location. You are still on call and will get alerts.");
       return;
     }
-    const watch = navigator.geolocation.watchPosition(
-      (p) => setPosition({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
-      () => setError("Location is blocked. Allow it, or use the demo location."),
-      { enableHighAccuracy: true, maximumAge: 10_000 },
-    );
-    return () => navigator.geolocation.clearWatch(watch);
+    let got = false;
+    const ok = (p: GeolocationPosition) => {
+      got = true;
+      setLocNote("");
+      setPosition({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy });
+    };
+    const fail = (e: GeolocationPositionError) => {
+      if (got) return;
+      setLocNote(
+        e.code === e.PERMISSION_DENIED
+          ? "Location is blocked in this browser. You are still on call and will get alerts."
+          : "Location is slow to arrive. You are still on call and will get alerts.",
+      );
+    };
+    // A quick rough fix first (Wi-Fi / cell), then precise GPS. Neither is needed to get alerts.
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 5 * 60_000 });
+    const watch = navigator.geolocation.watchPosition(ok, fail, { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 });
+    const slow = setTimeout(() => {
+      if (!got) setLocNote("Still looking for your location. You are already on call and will get alerts.");
+    }, 8_000);
+    return () => {
+      clearTimeout(slow);
+      navigator.geolocation.clearWatch(watch);
+    };
   }, [onCall, demoLocation]);
 
   // The first sign-in must finish before another starts, or one phone
@@ -118,9 +137,12 @@ export default function ResponderPage() {
     if (me.id && me.token) idRef.current = { id: me.id, token: me.token };
   }, [me.id, me.token]);
 
+  const lastBeat = useRef(0);
   const heartbeat = useCallback(
     async (available: boolean) => {
-      if (!position || !name.trim()) return;
+      // Goes on call even before (or without) a location: the demo setting alerts every phone on call.
+      if (!name.trim()) return;
+      lastBeat.current = Date.now();
       if (!idRef.current.id && joining.current) await joining.current.catch(() => undefined);
       const { id, token } = idRef.current.id ? idRef.current : { id: me.id, token: me.token };
       try {
@@ -129,9 +151,7 @@ export default function ResponderPage() {
           token,
           name: name.trim(),
           role,
-          lat: position.lat,
-          lng: position.lng,
-          accuracy: position.accuracy,
+          ...(position ? { lat: position.lat, lng: position.lng, accuracy: position.accuracy } : {}),
           available,
           sharePhone: sharePhone && Boolean(phone.trim()),
           ...(sharePhone && phone.trim() ? { phone: phone.trim() } : {}),
@@ -152,20 +172,26 @@ export default function ResponderPage() {
     [position, name, role, phone, sharePhone, me.id, me.token, update],
   );
 
-  // Heartbeat every 15 s while on call (and on each new position).
+  // Heartbeat every 15 s while on call, and on a new position (at most every 8 s).
   useEffect(() => {
-    if (!onCall || !position) return;
-    void heartbeat(true);
+    if (!onCall) return;
+    if (!idRef.current.id || Date.now() - lastBeat.current > 8_000) void heartbeat(true);
     const t = setInterval(() => void heartbeat(true), 15_000);
     return () => clearInterval(t);
   }, [onCall, position, heartbeat]);
 
   const refresh = useCallback(async () => {
-    if (!me.id || !me.token) return;
-    const r = await fetch(`/api/responders?id=${encodeURIComponent(me.id)}&token=${encodeURIComponent(me.token)}`, { cache: "no-store" });
-    if (r.ok) setRows(((await r.json()) as { alerts: Row[] }).alerts);
+    if (!me.id || !me.token) return false;
+    try {
+      const r = await fetchWithTimeout(`/api/responders?id=${encodeURIComponent(me.id)}&token=${encodeURIComponent(me.token)}`, { cache: "no-store" }, 10_000);
+      if (!r.ok) return false;
+      setRows(((await r.json()) as { alerts: Row[] }).alerts);
+      return true;
+    } catch {
+      return false;
+    }
   }, [me.id, me.token]);
-  const live = useLive(refresh, Boolean(me.id));
+  const live = useLive(refresh, onCall && Boolean(me.id));
   useEffect(() => void refresh(), [refresh]);
 
   // Phones pause pages in the background (iPhone stops them completely).
@@ -251,6 +277,28 @@ export default function ResponderPage() {
     };
   }, [onCall]);
 
+  // Browsers only play sound after a tap. After a reload the page has had none,
+  // so the first tap anywhere turns the alarm sound on.
+  const [soundOn, setSoundOn] = useState(false);
+  useEffect(() => {
+    if (!onCall) return;
+    const tryUnlock = () => {
+      const ctx = unlockAudio();
+      if (!ctx) return;
+      if (ctx.state === "running") setSoundOn(true);
+      else void ctx.resume().then(() => setSoundOn(ctx.state === "running")).catch(() => undefined);
+    };
+    tryUnlock();
+    document.addEventListener("pointerdown", tryUnlock);
+    document.addEventListener("touchend", tryUnlock);
+    document.addEventListener("keydown", tryUnlock);
+    return () => {
+      document.removeEventListener("pointerdown", tryUnlock);
+      document.removeEventListener("touchend", tryUnlock);
+      document.removeEventListener("keydown", tryUnlock);
+    };
+  }, [onCall]);
+
   // A new alert sounds a continuous siren and repeats a strong vibration
   // until the responder answers (or the 30 s timeout passes it on). No voice.
   const pendingId = pending?.alert.id;
@@ -261,11 +309,20 @@ export default function ResponderPage() {
     const stopSiren = startSiren();
     const buzz = () => vibratePattern([800, 200, 800], true);
     buzz();
-    const t = setInterval(buzz, 2000);
+    // The tab title flashes too, for a phone showing another tab.
+    const title = document.title;
+    let flip = false;
+    const t = setInterval(() => {
+      buzz();
+      flip = !flip;
+      document.title = flip ? "EMERGENCY - FREX" : title;
+    }, 2000);
     if (first && typeof Notification !== "undefined" && Notification.permission === "granted") {
       try {
         new Notification("FREX emergency nearby", {
-          body: `Emergency ${formatDistance(pending.alert.distanceM)} away. Open FREX to accept or decline.`,
+          body: pending.alert.distanceUnknown
+            ? "DEMO: someone pressed SOS. Open FREX to accept or decline."
+            : `Emergency ${formatDistance(pending.alert.distanceM)} away. Open FREX to accept or decline.`,
           tag: pendingId,
           requireInteraction: true,
         });
@@ -275,6 +332,7 @@ export default function ResponderPage() {
     }
     return () => {
       clearInterval(t);
+      document.title = title;
       stopSiren();
       vibratePattern(0, true);
     };
@@ -328,6 +386,18 @@ export default function ResponderPage() {
 
   const shown = active ?? pending;
   const scene = shown?.incident;
+  // Distance to the scene, unless neither side of it is known.
+  const sceneDistance = scene && shown ? (position ? distanceMeters(position, scene) : shown.alert.distanceUnknown ? null : shown.alert.distanceM) : null;
+
+  const conn: { tone: "ok" | "busy" | "bad"; title: string; detail: string } = !me.id
+    ? { tone: "busy", title: "Connecting…", detail: "Putting you on call." }
+    : live === "live"
+      ? { tone: "ok", title: "Connected.", detail: "Live: alerts arrive instantly." }
+      : live === "polling"
+        ? { tone: "ok", title: "Connected.", detail: "Checking for alerts every 4 seconds." }
+        : live === "offline"
+          ? { tone: "bad", title: "No connection.", detail: "Retrying by itself. Alerts arrive as soon as it is back." }
+          : { tone: "busy", title: "Connecting…", detail: "" };
 
   return (
     <Page title="Responder">
@@ -407,15 +477,27 @@ export default function ResponderPage() {
               <div className="grow stack" style={{ gap: "0.1rem" }}>
                 <strong>On call as {name}</strong>
                 <small className="mute">
-                  {position ? (demoLocation ? "Demo location, Yaba" : `GPS ±${Math.round(position.accuracy ?? 0)} m`) : "Finding your location…"},{" "}
-                  {live === "live" ? "live" : "reconnecting"}
-                  {config?.store === "supabase" ? ", Supabase" : ""}
+                  {position ? (demoLocation ? "Demo location, Yaba" : `Location ±${Math.round(position.accuracy ?? 0)} m`) : "No location yet (alerts still work)"}
                 </small>
               </div>
               <button className="btn btn-ghost btn-sm" onClick={goOffCall}>
                 <span className="btn-text">Go off call</span>
               </button>
             </div>
+            <p className={`conn conn-${conn.tone}`} role="status" aria-live="polite">
+              <span className="conn-dot" aria-hidden />
+              <span>
+                <strong>{conn.title}</strong> {conn.detail}
+              </span>
+            </p>
+            {config?.demoAlertAll && (
+              <p className="demo-flag">
+                <strong>DEMO SETTING ON</strong> Every SOS alerts every phone on call, at any distance, even with no location. No real 112 or 767 calls
+                are made.
+              </p>
+            )}
+            {locNote && !position && <p className="dim small">{locNote}</p>}
+            {!soundOn && <p className="dim small">Tap anywhere once so the alarm can make a sound.</p>}
             {error && (
               <p className="note">
                 <TriangleAlert aria-hidden />
@@ -466,12 +548,18 @@ export default function ResponderPage() {
           {shown && scene ? (
             <section className={`panel ${active ? "incoming-active" : "incoming-ring incoming-full"}`} aria-live="assertive">
               {!active && <span className="incoming-pulse" aria-hidden />}
-              <p className="label">{active ? "You accepted" : "Emergency nearby"}</p>
-              <h1 className="step-title">{scene.condition}</h1>
-              <p className="big-num">
-                {formatDistance(position ? distanceMeters(position, scene) : shown.alert.distanceM)}
-                <span className="mute small">, about {etaMinutes(position ? distanceMeters(position, scene) : shown.alert.distanceM)} min</span>
+              <p className="label">
+                {active ? "You accepted" : shown.alert.demoBroadcast ? "DEMO · Emergency alert" : "Emergency nearby"}
               </p>
+              <h1 className="step-title">{scene.condition}</h1>
+              {sceneDistance !== null ? (
+                <p className="big-num">
+                  {formatDistance(sceneDistance)}
+                  <span className="mute small">, about {etaMinutes(sceneDistance)} min</span>
+                </p>
+              ) : (
+                <p className="mute">Your location is not shared, so the distance is unknown. The scene is on the map.</p>
+              )}
               <LiveMap
                 center={scene}
                 markers={[
@@ -520,8 +608,9 @@ export default function ResponderPage() {
               )}
               {!active && (
                 <p className="dim small">
-                  Say &ldquo;accept&rdquo; or &ldquo;decline&rdquo;. After 30 s the next nearest is alerted too, but you can still accept until
-                  someone is on the way.
+                  {shown.alert.demoBroadcast
+                    ? "Tap Accept or Decline. DEMO: every phone on call got this alert; the first to accept is sent."
+                    : "Say “accept” or “decline”. After 30 s the next nearest is alerted too, but you can still accept until someone is on the way."}
                 </p>
               )}
             </section>
