@@ -576,6 +576,7 @@ input[type="range"] { padding: 0; min-height: 44px; background: none; border: 0;
 /* ---------- Instruction clips (silent, captioned, offline) ---------- */
 .clip { margin: 0; background: #0d1012; border: 1px solid var(--line); border-radius: var(--r-3); overflow: hidden; }
 .clip svg { display: block; width: 100%; height: auto; aspect-ratio: 320 / 190; }
+.clip video { display: block; width: 100%; height: auto; aspect-ratio: 720 / 400; object-fit: contain; background: #fff; }
 .clip svg * { transform-box: fill-box; transform-origin: center; }
 .clip figcaption { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-top: 1px solid var(--line); min-height: 3.2rem; }
 .clip-caption { font-weight: 700; font-size: 1.05rem; animation: enter var(--reveal) var(--ease); }

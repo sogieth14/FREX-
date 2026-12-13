@@ -216,25 +216,56 @@ function Scene({ id }: { id: ClipId }) {
   }
 }
 
+/**
+ * Steps that have a fuller Academy animation (captioned MP4, about 1 MB).
+ * Shown in the full-size clip; the drawing above stays as the fallback when
+ * the video can't load (offline before it was ever played, or an old phone).
+ */
+const VIDEOS: Partial<Record<ClipId, string>> = {
+  cpr: "cpr",
+  bleeding: "press",
+  recovery: "recovery",
+  spine: "headhold",
+  choking: "backblow",
+  burn: "cool",
+  seizure: "seizure",
+};
+
 export function InstructionClip({ id, compact = false, autoplay = true }: { id: ClipId; compact?: boolean; autoplay?: boolean }) {
   const clip = CLIPS[id];
   const [i, setI] = useState(0);
+  const [videoFailed, setVideoFailed] = useState<ClipId | null>(null);
+  const video = !compact && VIDEOS[id] && videoFailed !== id ? VIDEOS[id] : null;
   useEffect(() => {
     setI(0);
-    if (!autoplay) return;
+    if (!autoplay || video) return;
     const t = setInterval(() => setI((n) => (n + 1) % clip.captions.length), 2600);
     return () => clearInterval(t);
-  }, [id, autoplay, clip.captions.length]);
+  }, [id, autoplay, clip.captions.length, video]);
 
   return (
     <figure
-      className={`clip ${compact ? "clip-compact" : ""} ${autoplay ? "" : "clip-paused"}`}
+      className={`clip ${compact ? "clip-compact" : ""} ${autoplay ? "" : "clip-paused"} ${video ? "clip-video" : ""}`}
       {...(compact ? { "aria-hidden": true } : { role: "img", "aria-label": `${clip.title}: ${clip.captions.join(". ")}` })}
     >
-      <svg viewBox="0 0 320 190" aria-hidden>
-        <Scene id={id} />
-      </svg>
-      {!compact && (
+      {video ? (
+        <video
+          key={video}
+          src={`/academy/videos/${video}-en.mp4`}
+          muted
+          playsInline
+          autoPlay={autoplay}
+          loop
+          preload="auto"
+          aria-hidden
+          onError={() => setVideoFailed(id)}
+        />
+      ) : (
+        <svg viewBox="0 0 320 190" aria-hidden>
+          <Scene id={id} />
+        </svg>
+      )}
+      {!compact && !video && (
         <figcaption>
           <span className="clip-caption" key={i}>{clip.captions[i]}</span>
           <span className="clip-dots" aria-hidden>
