@@ -12,7 +12,7 @@ const atkinson = Atkinson_Hyperlegible({ subsets: ["latin"], weight: ["400", "70
 export const metadata: Metadata = {
   title: "FREX: first aid, guided by voice",
   description:
-    "Is there an emergency? FREX guides anyone through it step by step, gets 767 / 112 called, alerts the nearest trained volunteers, and lets anyone practise first.",
+    "What’s the emergency? FREX guides anyone through it step by step, gets 767 / 112 called, alerts the nearest trained volunteers, and lets anyone practise first.",
   manifest: "/manifest.webmanifest",
   icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/apple-touch-icon.png" },
 };
