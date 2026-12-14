@@ -70,3 +70,13 @@ export async function clearAlertNotifications() {
     /* nothing to clear */
   }
 }
+
+/** Calls `cb` whenever a lock-screen alert reaches this phone while FREX is open. Returns a stop function. */
+export function onPushArrived(cb: (data: { tag?: string; title?: string; at?: number }) => void) {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return () => undefined;
+  const handler = (e: MessageEvent) => {
+    if (e.data?.type === "frex-push") cb(e.data);
+  };
+  navigator.serviceWorker.addEventListener("message", handler);
+  return () => navigator.serviceWorker.removeEventListener("message", handler);
+}

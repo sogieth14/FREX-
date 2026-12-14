@@ -41,6 +41,11 @@ self.addEventListener("push", (event) => {
       vibrate: [700, 200, 700, 200, 700, 200, 700],
       data: { url: msg.url || "/responder" },
     });
+    // Tell any open FREX screen: it refreshes alerts now, and the check screen sees the push arrived.
+    try {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of open) client.postMessage({ type: "frex-push", tag: msg.tag, title: msg.title, at: Date.now() });
+    } catch (e) {}
   })());
 });
 

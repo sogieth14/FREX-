@@ -3,6 +3,7 @@ import { Atkinson_Hyperlegible, Big_Shoulders_Display } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { PrefsApplier } from "@/components/PrefsApplier";
+import { ResponderWatcher } from "@/components/ResponderWatcher";
 
 // Big Shoulders Display: condensed civic-signage letters, so big step titles read like emergency signs and fit a phone.
 const shoulders = Big_Shoulders_Display({ subsets: ["latin"], weight: ["800"], variable: "--font-shoulders", display: "swap", preload: true });
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <PrefsApplier />
         {children}
+        <ResponderWatcher />
       </body>
     </html>
   );

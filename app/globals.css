@@ -1318,3 +1318,53 @@ button.sm-line, a.sm-line { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .conn-dot { animation: none !important; } }
 .demo-flag { margin: 0; padding: 0.55rem 0.75rem; border-radius: var(--r-2, 12px); border: 1px dashed #f5a623; color: var(--text); font-size: 0.86rem; background: rgba(245, 166, 35, 0.08); }
 .demo-flag strong { display: block; color: #f5a623; letter-spacing: 0.06em; font-size: 0.78rem; }
+
+/* Alert setup: install steps, the big enable button, red warnings */
+.btn-huge { min-height: 4.5rem; font-size: 1.2rem; width: 100%; }
+.setup-card { gap: 0.75rem; }
+.setup-card h2 { margin: 0; font-size: 1.35rem; }
+.setup-card p { margin: 0; }
+.setup-bad { border: 2px solid var(--accent); background: var(--accent-soft); }
+.setup-tag { display: flex; align-items: center; gap: 0.45rem; color: var(--accent-text); font-weight: 700; font-size: 0.95rem; }
+.setup-tag svg { width: 1.2rem; height: 1.2rem; flex: none; }
+.setup-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+.setup-steps li { display: flex; gap: 0.7rem; align-items: flex-start; font-size: 1.02rem; line-height: 1.45; }
+.step-n { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 800; }
+.inline-ico { width: 1.15em; height: 1.15em; vertical-align: -0.2em; color: #4da3ff; }
+.link-btn { display: inline-flex; align-items: center; gap: 0.3rem; background: none; border: 0; padding: 0.2rem 0; color: #4da3ff; font: inherit; text-decoration: underline; cursor: pointer; }
+.denied-steps { display: grid; gap: 0.5rem; }
+.denied-steps ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.35rem; }
+.warn-red { display: grid; gap: 0.4rem; margin: 0; padding: 0.65rem 0.8rem; border-radius: var(--r-2, 12px); background: rgba(255, 69, 58, 0.16); border: 1.5px solid #ff453a; }
+.warn-red p { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0; font-weight: 700; color: #ffb4ae; font-size: 0.95rem; }
+.warn-red svg { width: 1.15rem; height: 1.15rem; flex: none; margin-top: 0.1rem; color: #ff453a; }
+
+/* Red bar on every screen for an on-call responder whose alerts would not arrive */
+.watch-bar {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 55; display: flex; align-items: center; gap: 0.5rem;
+  padding: max(0.55rem, env(safe-area-inset-top)) 0.9rem 0.55rem; background: #c4202e; color: #fff; font-weight: 700; font-size: 0.92rem; text-decoration: none;
+}
+.watch-bar svg { width: 1.15rem; height: 1.15rem; flex: none; }
+.watcher-alert { z-index: 70; }
+
+/* Pre-flight check */
+.verdict { margin: 0; padding: 0.8rem 0.95rem; border-radius: var(--r-2, 12px); font-weight: 800; font-size: 1.05rem; }
+.verdict-ok { background: rgba(63, 199, 154, 0.16); color: var(--ok); border: 1.5px solid var(--ok); }
+.verdict-busy { background: var(--surface-2); color: var(--text); border: 1.5px solid var(--line); }
+.verdict-bad { background: rgba(255, 69, 58, 0.16); color: #ffb4ae; border: 1.5px solid #ff453a; }
+.check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.check-row { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.85rem; border-radius: var(--r-2, 12px); background: var(--surface); border: 1.5px solid var(--line); }
+.check-row .grow { display: grid; gap: 0.45rem; min-width: 0; }
+.check-row small { color: var(--text-dim); line-height: 1.45; }
+.check-row small b { color: var(--text); }
+.check-ico svg { width: 1.6rem; height: 1.6rem; }
+.check-pass { border-color: rgba(63, 199, 154, 0.55); }
+.check-pass .check-ico { color: var(--ok); }
+.check-warn { border-color: #f5a623; }
+.check-warn .check-ico { color: #f5a623; }
+.check-fail { border-color: #ff453a; background: rgba(255, 69, 58, 0.08); }
+.check-fail .check-ico, .check-fail small b { color: #ff453a; }
+.check-idle .check-ico, .check-na .check-ico { color: var(--text-dim); }
+.check-running .check-ico { color: var(--text); }
+.spin { animation: frex-spin 1s linear infinite; }
+@keyframes frex-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

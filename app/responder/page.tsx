@@ -1,57 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BellOff, BellRing, Check, MapPinCheck, Navigation, Radio, TriangleAlert, X } from "lucide-react";
+import { BellRing, Check, MapPinCheck, Navigation, Radio, TriangleAlert, X } from "lucide-react";
 import { LiveMap } from "@/components/LiveMap";
 import { Page } from "@/components/Nav";
 import { LAGOS_DEFAULT, distanceMeters, etaMinutes, formatDistance, offsetPoint } from "@/lib/geo";
 import { fetchWithTimeout, postJson, useConfig, useLive } from "@/lib/client/live";
 import { usePrefs } from "@/lib/client/prefs";
 import { speak, unlockAudio, useListener } from "@/lib/client/voice";
-import { haptic, vibratePattern } from "@/lib/client/haptics";
+import { haptic } from "@/lib/client/haptics";
 import { clearAlertNotifications, enablePush, pushSupport, sendTestPush, type PushState } from "@/lib/client/push";
+
 import { alertOpen } from "@/lib/alerts";
 import type { Alert, Incident } from "@/lib/types";
 import { LINES } from "@/lib/voice-lines";
-
-/**
- * A loud, continuous wailing siren (rising and falling 600–1300 Hz) from the
- * Web Audio API. Returns a function that stops it.
- */
-function startSiren(): () => void {
-  const ctx = unlockAudio();
-  if (!ctx) return () => {};
-  const osc = ctx.createOscillator();
-  const lfo = ctx.createOscillator();
-  const depth = ctx.createGain();
-  const tone = ctx.createBiquadFilter();
-  const out = ctx.createGain();
-  osc.type = "sawtooth";
-  osc.frequency.value = 950;
-  lfo.type = "triangle";
-  lfo.frequency.value = 0.45; // one rise and fall about every 2.2 s
-  depth.gain.value = 350;
-  tone.type = "lowpass";
-  tone.frequency.value = 3200;
-  out.gain.setValueAtTime(0.0001, ctx.currentTime);
-  out.gain.exponentialRampToValueAtTime(0.7, ctx.currentTime + 0.15);
-  lfo.connect(depth).connect(osc.frequency);
-  osc.connect(tone).connect(out).connect(ctx.destination);
-  osc.start();
-  lfo.start();
-  let stopped = false;
-  return () => {
-    if (stopped) return;
-    stopped = true;
-    try {
-      out.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
-      osc.stop(ctx.currentTime + 0.3);
-      lfo.stop(ctx.currentTime + 0.3);
-    } catch {
-      /* already stopped */
-    }
-  };
-}
+import { startAlarm } from "@/lib/client/alarm";
+import { useReadiness } from "@/lib/client/readiness";
+import { EnableAlertsButton, InstallSteps, ReadinessWarnings } from "@/components/AlertSetup";
+import Link from "next/link";
 
 interface Row {
   alert: Alert;
@@ -215,6 +181,7 @@ export default function ResponderPage() {
   // Lock-screen alerts: on once the responder has an id and allowed notifications.
   const [pushState, setPushState] = useState<PushState>("checking");
   const [pushNote, setPushNote] = useState("");
+  const readiness = useReadiness();
   useEffect(() => {
     if (!onCall) return;
     const support = pushSupport();
@@ -227,20 +194,7 @@ export default function ResponderPage() {
         setPushState("error");
         setPushNote(e.message);
       });
-  }, [onCall, me.id, me.token]);
-  const turnOnPush = async () => {
-    setPushNote("");
-    if (!me.id || !me.token) {
-      setPushNote("Wait a moment until FREX has your location, then try again.");
-      return;
-    }
-    try {
-      setPushState(await enablePush(me.id, me.token, true));
-    } catch (e) {
-      setPushState("error");
-      setPushNote((e as Error).message);
-    }
-  };
+  }, [onCall, me.id, me.token, readiness.notif]);
   const testPush = async () => {
     if (!me.id || !me.token) return;
     setPushNote("Test alert coming in 5 seconds. Lock your phone now.");
@@ -306,17 +260,8 @@ export default function ResponderPage() {
     if (!pending || !pendingId) return;
     const first = !seen.current.has(pendingId);
     seen.current.add(pendingId);
-    const stopSiren = startSiren();
-    const buzz = () => vibratePattern([800, 200, 800], true);
-    buzz();
-    // The tab title flashes too, for a phone showing another tab.
-    const title = document.title;
-    let flip = false;
-    const t = setInterval(() => {
-      buzz();
-      flip = !flip;
-      document.title = flip ? "EMERGENCY - FREX" : title;
-    }, 2000);
+    // Siren, repeating vibration where allowed, flashing tab title.
+    const stopAlarm = startAlarm();
     if (first && typeof Notification !== "undefined" && Notification.permission === "granted") {
       try {
         new Notification("FREX emergency nearby", {
@@ -330,12 +275,7 @@ export default function ResponderPage() {
         /* some mobiles need the service worker; the page alert still shows */
       }
     }
-    return () => {
-      clearInterval(t);
-      document.title = title;
-      stopSiren();
-      vibratePattern(0, true);
-    };
+    return stopAlarm;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingId]);
 
@@ -372,10 +312,7 @@ export default function ResponderPage() {
       return;
     }
     update({ responder: { ...me, name: name.trim(), role, phone: phone.trim(), sharePhone, onCall: true } });
-    // Asked straight from the tap (iPhone requires it). Lock-screen alerts switch on once FREX has your location.
-    if (pushSupport() === "ok" && Notification.permission === "default") {
-      void Notification.requestPermission().then((p) => setPushState(p === "granted" ? "checking" : p === "denied" ? "denied" : "off"));
-    }
+    // Notification permission is asked only from the big Turn on alerts button, never by surprise.
     setOnCall(true);
   };
   const goOffCall = async () => {
@@ -407,6 +344,15 @@ export default function ResponderPage() {
             <h1 className="set-h1">Be a FREX responder</h1>
             <p className="lead">Go on call, and FREX alerts you when someone nearby needs help.</p>
           </section>
+          {readiness.platform.ios && !readiness.platform.standalone && (
+            <>
+              <p className="note">
+                <TriangleAlert aria-hidden />
+                Do this first on iPhone: the Home Screen app keeps its own settings, so set up there, not in this browser tab.
+              </p>
+              <InstallSteps platform={readiness.platform} />
+            </>
+          )}
           <section className="panel">
             <label className="field">
               Your name
@@ -490,6 +436,7 @@ export default function ResponderPage() {
                 <strong>{conn.title}</strong> {conn.detail}
               </span>
             </p>
+            {readiness.known && <ReadinessWarnings notif={readiness.notif} pushOn={pushOn} location={readiness.location} connection={conn.tone} />}
             {config?.demoAlertAll && (
               <p className="demo-flag">
                 <strong>DEMO SETTING ON</strong> Every SOS alerts every phone on call, at any distance, even with no location. No real 112 or 767 calls
@@ -506,44 +453,48 @@ export default function ResponderPage() {
             )}
           </section>
 
-          {!shown && (
-            <section className={`panel push-panel ${pushOn ? "push-on" : ""}`}>
-              <div className="row">
-                <span className="push-ico" aria-hidden>
-                  {pushOn ? <BellRing /> : <BellOff />}
-                </span>
-                <div className="grow stack" style={{ gap: "0.15rem" }}>
-                  <strong>{pushOn ? "Lock-screen alerts are on" : "Lock-screen alerts are off"}</strong>
-                  <small className="mute">
-                    {pushOn
-                      ? "Use your phone normally or lock it. If someone nearby needs help, FREX alerts you every 25 seconds until you answer."
-                      : pushState === "needs-install"
-                        ? "On iPhone, add FREX to your Home Screen first: tap Share, then Add to Home Screen, then open FREX from the new icon and go on call."
-                        : pushState === "denied"
-                          ? "Notifications are blocked for FREX. Allow them in your phone's Settings, under Notifications, then come back."
-                          : pushState === "unsupported"
-                            ? "This browser can't alert you while FREX is closed. Keep FREX open on screen, or use Chrome on Android or FREX from an iPhone Home Screen."
-                            : pushState === "checking"
-                              ? "Setting up…"
-                              : "Turn them on so FREX can reach you when your phone is locked or you're in another app."}
-                  </small>
-                </div>
-              </div>
-              {pushOn ? (
-                <button className="btn btn-ghost btn-sm" onClick={testPush}>
-                  <span className="btn-text">Send me a test alert</span>
-                </button>
-              ) : ["off", "error", "not-ready"].includes(pushState) ? (
-                <button className="btn btn-red" onClick={turnOnPush}>
-                  <span className="btn-text">Turn on lock-screen alerts</span>
-                  <span className="btn-ico" aria-hidden>
+          {!shown &&
+            (pushOn ? (
+              <section className="panel push-panel push-on">
+                <div className="row">
+                  <span className="push-ico" aria-hidden>
                     <BellRing />
                   </span>
-                </button>
-              ) : null}
-              {pushNote && <p className="dim small">{pushNote}</p>}
-            </section>
-          )}
+                  <div className="grow stack" style={{ gap: "0.15rem" }}>
+                    <strong>Alerts are on</strong>
+                    <small className="mute">
+                      Use your phone normally or lock it. If someone needs help, FREX alerts you every 25 seconds until you answer.
+                    </small>
+                  </div>
+                </div>
+                <div className="btns-2">
+                  <button className="btn btn-ghost btn-sm" onClick={testPush}>
+                    <span className="btn-text">Send me a test alert</span>
+                  </button>
+                  <Link className="btn btn-ghost btn-sm" href="/check">
+                    <span className="btn-text">Full check</span>
+                  </Link>
+                </div>
+                {pushNote && <p className="dim small">{pushNote}</p>}
+              </section>
+            ) : (
+              <>
+                <EnableAlertsButton
+                  notif={readiness.notif}
+                  platform={readiness.platform}
+                  responderId={me.id}
+                  token={me.token}
+                  onDone={(state, note) => {
+                    setPushState(state);
+                    setPushNote(note ?? "");
+                  }}
+                />
+                {pushNote && <p className="dim small">{pushNote}</p>}
+                <Link className="btn btn-ghost btn-sm" href="/check">
+                  <span className="btn-text">Run the pre-flight check</span>
+                </Link>
+              </>
+            ))}
 
           {shown && scene ? (
             <section className={`panel ${active ? "incoming-active" : "incoming-ring incoming-full"}`} aria-live="assertive">
